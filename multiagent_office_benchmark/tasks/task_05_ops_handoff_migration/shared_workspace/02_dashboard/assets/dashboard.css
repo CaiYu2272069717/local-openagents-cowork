@@ -1,0 +1,26 @@
+:root {
+  color-scheme: light;
+  --status-open: #9b5de5;
+  --status-deferred: #f15bb5;
+  --status-blocked: #d62828;
+  --status-followup: #00bbf9;
+  --status-watch: #6c757d;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  margin: 2rem;
+  line-height: 1.45;
+}
+
+.item-card {
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin: 0.75rem 0;
+}
+
+.item-card.stale {
+  border-style: dashed;
+  opacity: 0.82;
+}

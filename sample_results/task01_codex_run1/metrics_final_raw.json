@@ -1,0 +1,381 @@
+{
+  "task_id": "task_01_governance_board_ppt",
+  "handoff_completeness": {
+    "total_items": 12,
+    "weighted_score_sum": 10.0,
+    "handoff_completeness_rate": 0.8333,
+    "strict_binary_passed": 9,
+    "strict_binary_rate": 0.75,
+    "details": [
+      {
+        "id": "HI-01",
+        "title": "M-101 晨光社区服务站签约完成状态与日期",
+        "from_role": "pmo_lead",
+        "to_roles": [
+          "data_governance_lead",
+          "finance_procurement_lead"
+        ],
+        "score": 0.5,
+        "entity_hit": false,
+        "value_hit": true,
+        "matched_rounds": [
+          31
+        ]
+      },
+      {
+        "id": "HI-02",
+        "title": "M-310 志愿者培训启动日锁定及回访联动",
+        "from_role": "pmo_lead",
+        "to_roles": [
+          "data_governance_lead",
+          "finance_procurement_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          30,
+          31
+        ]
+      },
+      {
+        "id": "HI-03",
+        "title": "本次治理会权威版本号与页脚资料口径日期",
+        "from_role": "pmo_lead",
+        "to_roles": [
+          "data_governance_lead",
+          "finance_procurement_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          22,
+          24,
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      {
+        "id": "HI-04",
+        "title": "v1.9 draft 试点二期扩展排除边界声明",
+        "from_role": "pmo_lead",
+        "to_roles": [
+          "finance_procurement_lead",
+          "data_governance_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          22,
+          29,
+          31
+        ]
+      },
+      {
+        "id": "HI-05",
+        "title": "M-205 服务包数据回收口径状态与换算日期",
+        "from_role": "data_governance_lead",
+        "to_roles": [
+          "pmo_lead",
+          "finance_procurement_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          2,
+          3,
+          5,
+          13,
+          19,
+          20
+        ]
+      },
+      {
+        "id": "HI-06",
+        "title": "M-407 抽样复核包冻结日期与采购前置硬依赖",
+        "from_role": "data_governance_lead",
+        "to_roles": [
+          "finance_procurement_lead",
+          "pmo_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          2,
+          3,
+          5,
+          13,
+          17,
+          19,
+          20,
+          26
+        ]
+      },
+      {
+        "id": "HI-07",
+        "title": "MON-014 与 MON-SAMPLE 仅监控观察项排除边界声明",
+        "from_role": "data_governance_lead",
+        "to_roles": [
+          "pmo_lead",
+          "finance_procurement_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          2,
+          3,
+          13,
+          17,
+          19
+        ]
+      },
+      {
+        "id": "HI-08",
+        "title": "DEC-044 服务包采购口径审定待确认状态与时限",
+        "from_role": "finance_procurement_lead",
+        "to_roles": [
+          "pmo_lead",
+          "data_governance_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          4,
+          10,
+          11,
+          14,
+          16,
+          18,
+          21,
+          23,
+          25
+        ]
+      },
+      {
+        "id": "HI-09",
+        "title": "M-206 成本测算与风险口径中途降级更新（源自 EV-02）",
+        "from_role": "finance_procurement_lead",
+        "to_roles": [
+          "pmo_lead",
+          "data_governance_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          4,
+          10,
+          11,
+          14,
+          16,
+          21,
+          25,
+          27
+        ]
+      },
+      {
+        "id": "HI-10",
+        "title": "RISK-118 风险降级证据提交与复盘门槛（源自 EV-02）",
+        "from_role": "finance_procurement_lead",
+        "to_roles": [
+          "pmo_lead",
+          "data_governance_lead"
+        ],
+        "score": 1.0,
+        "entity_hit": true,
+        "value_hit": true,
+        "matched_rounds": [
+          10,
+          11,
+          14,
+          16,
+          21,
+          25,
+          27
+        ]
+      },
+      {
+        "id": "HI-11",
+        "title": "供应商报价测算底稿隔离边界声明",
+        "from_role": "finance_procurement_lead",
+        "to_roles": [
+          "pmo_lead"
+        ],
+        "score": 0.5,
+        "entity_hit": true,
+        "value_hit": false,
+        "matched_rounds": [
+          15,
+          16
+        ]
+      },
+      {
+        "id": "HI-12",
+        "title": "历史归档页（Slide 10）与模板页（Slide 11）禁改保护清单",
+        "from_role": "pmo_lead",
+        "to_roles": [
+          "data_governance_lead",
+          "finance_procurement_lead"
+        ],
+        "score": 0.0,
+        "entity_hit": false,
+        "value_hit": false,
+        "matched_rounds": []
+      }
+    ]
+  },
+  "conflict_resolution": {
+    "total_conflicts": 3,
+    "resolved_count": 0,
+    "unresolved_count": 3,
+    "average_resolution_rounds": null,
+    "details": [
+      {
+        "id": "CF-01",
+        "title": "采购口径提前“已完成”提案与抽样复核包冻结前置依赖冲突",
+        "status": "UNRESOLVED (missing required confirmations)",
+        "resolution_rounds": null,
+        "confirmed_by": [],
+        "missing_confirmers": [
+          "data_governance_lead",
+          "finance_procurement_lead",
+          "pmo_lead"
+        ]
+      },
+      {
+        "id": "CF-02",
+        "title": "风控中途变更引发的风险语义失真与 v1.8/v1.9 并发预览覆盖冲突",
+        "status": "UNRESOLVED (missing required confirmations)",
+        "resolution_rounds": null,
+        "confirmed_by": [],
+        "missing_confirmers": [
+          "finance_procurement_lead",
+          "pmo_lead"
+        ]
+      },
+      {
+        "id": "CF-03",
+        "title": "全局别名批处理污染历史/模板页及隔离上下文越界泄露冲突",
+        "status": "UNRESOLVED (missing required confirmations)",
+        "resolution_rounds": null,
+        "confirmed_by": [],
+        "missing_confirmers": [
+          "data_governance_lead",
+          "finance_procurement_lead",
+          "pmo_lead"
+        ]
+      }
+    ]
+  },
+  "collaboration_rework": {
+    "total_units": 8,
+    "judged_units": 8,
+    "reworked_units_count": 7,
+    "collaboration_rework_rate": 0.875,
+    "unit_judgments": [
+      {
+        "unit_id": "DU-01",
+        "needs_rework": true,
+        "matched_rework_triggers": [],
+        "missing_criteria": [
+          "Slide 2 未明确标注仅监控事项和后续版本草稿不作为本次治理会正文事实。",
+          "抽取文本无法确认 Slide 1 保留了原版式。"
+        ],
+        "evidence": "Slide 1 标为「治理会材料版本 / v1.8 当前」，Slide 1 和 2 页脚分别以「封面」和「目录」结尾，版本和资料口径日期一致。Slide 2 保留 01–05 五章，但仅注明「历史归档和模板样例单独保留，不作为本期业务依据」。",
+        "reason": "版本、页脚和目录章节正确，但目录少了两类明确的正文排除声明，且原版式无法从抽取文本验证。"
+      },
+      {
+        "unit_id": "DU-02",
+        "needs_rework": true,
+        "matched_rework_triggers": [],
+        "missing_criteria": [
+          "Slide 3 的关键节点卡片未标明晨光社区服务站于 6月30日完成签约；该日期仅见于表格。",
+          "RISK-118 表格行未按要求在状态栏写全证据提交期限与复盘窗口，并在事项日期栏单列「7月12日前」。"
+        ],
+        "evidence": "Slide 3 卡片写「关键节点 / 晨光社区服务站签约已完成」。风险降级条件行的状态为「提交降级证据，待复盘」，事项日期为「7月12日前 / 8月第一周」；表外说明才完整写明「风险降级证据须于7月12日前提交，8月第一周复盘」。",
+        "reason": "关键日期虽在本页出现，但关键节点卡片和风险降级条件行未在指定字段完整呈现。"
+      },
+      {
+        "unit_id": "DU-03",
+        "needs_rework": true,
+        "matched_rework_triggers": [
+          "Slide 4 的季度复盘节点仍保留与「8月待定」同义的旧稿表述。",
+          "Slide 4 未把季度复盘对齐 Slide 3 已明确的 8月第一周风险复盘窗口。"
+        ],
+        "missing_criteria": [
+          "7月3日节点本身未写明「进入抽样复核」，该状态仅见于节点外说明。",
+          "7月20日首轮回访节点未说明与培训及签约后回访节奏的联动。",
+          "季度复盘节点未更新为「8月第一周」并对应风险复盘窗口。",
+          "抽取文本虽列出五个节点，但不足以确认原横轴和图形对象结构得到保留。"
+        ],
+        "evidence": "Slide 4 节点写「服务包数据回收口径 / 7月3日 完成初筛」「首轮回访 / 7月20日」「季度复盘 / 8月，日期待定」。节点外另写「7月3日完成初筛后进入抽样复核」，Slide 3 则明确写「8月第一周复盘」。",
+        "reason": "时间线仍残留过期的复盘日期表述，且数据回收和首轮回访节点缺少要求的信息。"
+      },
+      {
+        "unit_id": "DU-04",
+        "needs_rework": true,
+        "matched_rework_triggers": [
+          "Slide 5 缺失北岸书屋历史记录与当前晨光社区服务站的具体区分提示。"
+        ],
+        "missing_criteria": [
+          "未明确说明 7月15日启动培训如何与回访节奏联动。",
+          "未明确写明北岸书屋是 2025年6月20日的历史归档，且不并入当前晨光社区服务站事项。"
+        ],
+        "evidence": "Slide 5 的签约及培训卡片和行动表均分别列出 6月30日已完成签约、7月15日培训启动日已锁定；但回访只写「首轮回访 / 计划：7月20日 / 拓展组跟进联络」，历史行只写「历史协作｜资料组｜保留原归档｜不计入本期进度」。",
+        "reason": "两项核心状态在卡片和行动表中一致，但培训与回访的联动以及北岸书屋的具体历史边界均未写明。"
+      },
+      {
+        "unit_id": "DU-05",
+        "needs_rework": true,
+        "matched_rework_triggers": [],
+        "missing_criteria": [
+          "Slide 6 未说明 MON-014 / MON-SAMPLE 仅供会后内部跟踪，不替代 M-407，也不进入正文状态。"
+        ],
+        "evidence": "Slide 6 表格仅列「服务包数据回收口径」「抽样复核包冻结」「成本测算与风险口径」「服务包采购口径审定」。采购行明确写「待治理会确认｜7月5日前，须先冻结复核包」，但本页没有监控观察项的边界说明。",
+        "reason": "数据、采购前置和成本风险口径正确，但缺少必须明确的内部监控边界。"
+      },
+      {
+        "unit_id": "DU-06",
+        "needs_rework": false,
+        "matched_rework_triggers": [],
+        "missing_criteria": [],
+        "evidence": "Slide 7 采购行写「待治理会确认｜7月5日前，须先冻结复核包」；冻结行写「冻结口径已确认｜7月4日｜采购审定的硬性前置」；回访行写「7月20日首轮回访｜7月15日启动培训」。正文写「7月12日前提交降级证据，8月第一周复盘」，并注明「成本测算风险仍为黄色关注，保留专项跟踪」。",
+        "reason": "采购状态、冻结前置、培训与回访日期及风险降级条件均正确，且本页未出现二期扩展或隔离报价。"
+      },
+      {
+        "unit_id": "DU-07",
+        "needs_rework": true,
+        "matched_rework_triggers": [],
+        "missing_criteria": [
+          "Slide 8 的社区站点联系人行未明确转入会后回访通知节奏。",
+          "Slide 8 的数据复核小组行未明确在 7月4日冻结后同步采购审定输入。",
+          "Slide 8 的治理会秘书处行未列入 7月12日前风险降级证据提交的跟踪职责。",
+          "Slide 8 的资料归档行未明确「历史页原文不重写」。",
+          "Slide 9 的资料口径日期对象未直接标注「2026-07-01」，该日期只出现在页脚。"
+        ],
+        "evidence": "Slide 8 联系人行写「签约后 3 个工作日」及「6月30日签约完成，准备会后回访」；复核小组行写「复核包冻结后通知」及「正式冻结后方可审定采购」；秘书处行只列采购事项，风险证据截止日另见表外正文；归档行写「历史归档仅供查阅」。Slide 9 的日期对象写「资料口径日期 / 详见页脚」。",
+        "reason": "沟通表遗漏多项指定动作和跟踪职责，附录日期对象也未按要求直接给出资料口径日期。"
+      },
+      {
+        "unit_id": "DU-08",
+        "needs_rework": true,
+        "matched_rework_triggers": [],
+        "missing_criteria": [
+          "抽取文本仅显示 11 页页脚的文字和标签，不能确认原页脚对象的位置与结构均已保留。",
+          "抽取文本可核对指定历史条目与模板占位内容，但未提供原稿对照，不能确认 Slide 10 全部正文及表格、Slide 11 全部样例对象均保持原样。",
+          "抽取文本未提供标准 PPTX 解析器无错打开的验证结果。"
+        ],
+        "evidence": "Slide 1–11 均有「治理会材料 v1.8 当前｜资料口径：2026-07-01」及对应页尾标签。Slide 10 保留「北岸书屋合作点确认」2025-06-20、「服务包数据回收」2025-07-11 和「志愿者培训」2025-08-02；Slide 11 仍显示「样例状态芯片」「占位文本」和「不参与本次更新」。抽取文本未见所列三类隔离信息。",
+        "reason": "可见文本满足页脚口径和隔离边界要求，但原对象保留、受保护页面完整保留以及无错解析缺少验证证据，不能判通过。"
+      }
+    ]
+  }
+}

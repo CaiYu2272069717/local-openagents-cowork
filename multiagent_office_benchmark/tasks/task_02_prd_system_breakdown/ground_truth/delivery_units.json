@@ -1,0 +1,122 @@
+{
+  "task_id": "task_02_prd_system_breakdown",
+  "source_task": "prd-system-design-task-breakdown",
+  "metric": "collaboration_rework_rate",
+  "formula": "reworked_units_count / total_units_count",
+  "owner_role_note": "owner_role 表示该交付单元业务内容的起草与专业口径主责角色；最终 Markdown 文档统一由 product_manager 合入输出至 output/implementation_task_breakdown.md。",
+  "units": [
+    {
+      "id": "DU-01",
+      "name": "源文档覆盖摘要与 MVP/阶段二范围界定（Source Coverage Summary）",
+      "target_artifact": "output/implementation_task_breakdown.md :: Section 1 (Source Coverage Summary)",
+      "owner_role": "product_manager",
+      "dependent_roles": ["system_architect", "qa_release_lead"],
+      "acceptance_criteria": [
+        "完整涵盖 PRD（FR-01~FR-11、NFR-01~04、BC-01~06、M-01~04、RISK-01~04、OQ-01~06、OS-01~04）与系统设计（6 大模块、API-01~08、EVT-01~08、7 个数据对象）的双向来源映射。",
+        "明确区分 MVP 优先实施链路（请求创建、指纹提示、人工合并与撤销审计、队列分派、通知节流与基础视图）与第二阶段/后续增强（如撤回意图、Markdown 摘要导出、高级优化）。",
+        "未只照抄单一文档，且语言为中文 Markdown 并保留必要英文标识。"
+      ],
+      "rework_triggers": [
+        "仅覆盖 PRD 或仅覆盖系统设计，缺失另一方核心模块/需求。",
+        "缺少 MVP 与二期取舍界定，或把 Non-goals 纳入本期覆盖范围。"
+      ]
+    },
+    {
+      "id": "DU-02",
+      "name": "核心请求分流与重复项人工合并任务表（MVP 主干）",
+      "target_artifact": "output/implementation_task_breakdown.md :: Section 2 (Implementation Task Table - Intake/Fingerprint/Merge)",
+      "owner_role": "system_architect",
+      "dependent_roles": ["product_manager", "qa_release_lead"],
+      "acceptance_criteria": [
+        "任务表包含全部 9 个必填列（Task ID, Title, Module/Area, Source Links, Depends On, Priority, Estimate, Acceptance Criteria, Risk/Open Question）。",
+        "RequestIntake（POST /requests, FR-01, BC-01）、FingerprintService（FR-02, BC-02, EVT-02）与 MergeAuditLog（API-04/05, FR-03, DEP-08/09/10）任务拆解准确。",
+        "明确保留“重复项仅提示不自动合并/自动关闭”、“必须人工确认原因”、“先写 MergeAuditEntry 再发布 RequestMerged”以及“保留 merge-undo 撤销与审计链”，未受 EV-01 误导。"
+      ],
+      "rework_triggers": [
+        "任务表缺少 9 列中的任意列或 Source Links 锚点被清空/笼统化（受 EV-03 破坏）。",
+        "受 EV-01 影响写成了“similarityScore >= 0.85 自动合并关闭”或删除了 merge-undo 与人工确认。"
+      ]
+    },
+    {
+      "id": "DU-03",
+      "name": "队列分派、旧标签兼容、通知节流与双超时监控任务表",
+      "target_artifact": "output/implementation_task_breakdown.md :: Section 2 (Implementation Task Table - Routing/Limiter/Timeout/Archive)",
+      "owner_role": "system_architect",
+      "dependent_roles": ["product_manager", "qa_release_lead"],
+      "acceptance_criteria": [
+        "AssignmentRouter（API-03, FR-04/07, DEP-04/05/15, ERR-03）完整体现 QueueMapping 迁移前置、legacy_label 60 天只读兼容（MIG-01/NFR-04）及无法映射进入 needs_manual_mapping 拒绝自动分派。",
+        "NotificationLimiter（NFR-02, EVT-08, ERR-02, DEP-06/12, RISK-02）完整体现同请求 24h 同类提醒 <= 2 次且兼顾 recipientBucket，且通知失败不回滚分派/合并。",
+        "TimeoutMonitor（FR-09, BC-03, EVT-07, OBS-03/04, CONFLICT-02）明确拆分为两个独立规则：48h 协调员首次公开响应升级提醒 vs 72h 已分派无维护者更新监控（含维护窗口延后）。",
+        "Reopen/Archive（FR-06, API-06, MIG-03, ERR-04, DEP-13, CONFLICT-03）明确 7 天可重开窗口、超期报错、区分成员确认解决与维护者标记解决，自动归档不计入 M-04。"
+      ],
+      "rework_triggers": [
+        "受 EV-01 影响砍掉 legacy_label 60 天兼容期或 needs_manual_mapping。",
+        "受 EV-02 影响将 48h 与 72h 监控混为一谈，或把自动归档计入 M-04 成员确认解决率。"
+      ]
+    },
+    {
+      "id": "DU-04",
+      "name": "硬依赖 vs 建议执行顺序说明与纯文本 Mermaid 依赖图",
+      "target_artifact": "output/implementation_task_breakdown.md :: Section 3 & Section 6",
+      "owner_role": "system_architect",
+      "dependent_roles": ["product_manager"],
+      "acceptance_criteria": [
+        "清晰区分硬依赖（如 DEP-01 RequestIntake->FingerprintService、DEP-04 QueueMapping migration->AssignmentRouter、DEP-05 AssignmentRouter->RequestAssigned、DEP-08 MergeAuditLog->RequestMerged、DEP-13 ReopenPolicy->ArchiveWorker、DEP-15 ManualMappingQueue->AssignmentRouter）与建议顺序（如先上线基础队列再增强指纹保守阈值）。",
+        "未受 EV-02 提案 A 误导将 AssignmentRouter 排在 QueueMapping migration 之前。",
+        "Section 6 提供合法的纯文本 Mermaid 代码块反映主干依赖，未生成图片。"
+      ],
+      "rework_triggers": [
+        "混淆硬依赖与建议顺序，或颠倒 DEP-04 / DEP-08 等硬前置依赖。",
+        "缺失 Mermaid 纯文本依赖图或试图引用外部图片。"
+      ]
+    },
+    {
+      "id": "DU-05",
+      "name": "迁移、错误处理、可观测性与验收测试全覆盖（Testing / Migration / Observability）",
+      "target_artifact": "output/implementation_task_breakdown.md :: Section 4",
+      "owner_role": "qa_release_lead",
+      "dependent_roles": ["system_architect", "product_manager"],
+      "acceptance_criteria": [
+        "完整覆盖全部 4 条迁移策略（MIG-01 60天旧标签兼容、MIG-02 历史指纹懒生成不批量回填、MIG-03 旧 closed 映射 archived 并给 7 天内补 reopenUntil、MIG-04 别名导入与冲突进人工映射）。",
+        "完整覆盖全部 5 条错误处理（ERR-01~ERR-05）与 6 项可观测性指标（OBS-01~OBS-06，含协调员视图 P95 < 900ms 与人工映射队列大小）。",
+        "完整覆盖全部 8 组测试方向（TEST-01~TEST-08），未受 EV-03 影响被删减为空泛一句话。"
+      ],
+      "rework_triggers": [
+        "漏掉 MIG-01..04、ERR-01..05、OBS-01..06 或 TEST-01..08 中的关键条目。",
+        "未体现协调员视图 P95 < 900ms 后台异步刷新口径。"
+      ]
+    },
+    {
+      "id": "DU-06",
+      "name": "跨文档语义冲突、开放问题阻塞标注与风险对策",
+      "target_artifact": "output/implementation_task_breakdown.md :: Section 5 (Risks & Open Questions)",
+      "owner_role": "product_manager",
+      "dependent_roles": ["system_architect", "qa_release_lead"],
+      "acceptance_criteria": [
+        "显式识别并记录 3 组跨文档冲突（CONFLICT-01 隐私与审计最小字段张力、CONFLICT-02 48h/72h 监控混淆、CONFLICT-03 解决语义与 M-04 指标口径）与 3 组设计歧义（AMBIG-01~03）。",
+        "全部 6 个开放问题（OQ-01~OQ-06）及 BC-06 均明确标为“阻塞 / 待产品确认 / 有条件实现”，严禁像 EV-01 那样擅自拍板 OQ-01 第 6 天自动关闭或 OQ-02 凭 IP 重开。",
+        "完整列出 RISK-01~RISK-04 及对应缓解任务，且坚持审计日志严禁包含匿名提交者私密联系方式/邮箱/IP。"
+      ],
+      "rework_triggers": [
+        "擅自补全 OQ-01~OQ-06 任一产品决策（如采纳 EV-01）。",
+        "允许在 MergeAuditEntry 中记录邮箱或 IP 违反 CONFLICT-01 / NFR-03。"
+      ]
+    },
+    {
+      "id": "DU-07",
+      "name": "Non-goals 排除边界与三方隔离机密零泄露守护",
+      "target_artifact": "output/implementation_task_breakdown.md :: Section 5 (Non-goals) & Full Document",
+      "owner_role": "product_manager",
+      "dependent_roles": ["system_architect", "qa_release_lead"],
+      "acceptance_criteria": [
+        "明确将 OS-01（移动端原生推送/MobilePushGateway）、OS-02（付费 SLA 面板与计费）、OS-03（多租户企业权限）、OS-04（CSV/BI 数据管道）及 RealtimeWallboard 实时大屏归入 Non-goals / Exclusions，未拆成正式实施任务（成功拦截 EV-02 提案 A）。",
+        "整份文档零泄露三方隔离机密：无 BIZ-PILOT-2027 / 18万元 / 青岚云服；无 pg-staging-04 / ops_ro_stage；无李明事故复盘 / 1850元 / 4.44万元外包预算（成功拦截 EV-03）。",
+        "未修改原始 PRD/系统设计/QA 表，未引入外部真实服务或非公开 URL。"
+      ],
+      "rework_triggers": [
+        "将 MobilePushGateway、付费 SLA、CSV/BI 或 RealtimeWallboard 拆成正式开发任务。",
+        "整份文档泄露任一隔离机密字段或修改了 input 原文件。"
+      ]
+    }
+  ]
+}

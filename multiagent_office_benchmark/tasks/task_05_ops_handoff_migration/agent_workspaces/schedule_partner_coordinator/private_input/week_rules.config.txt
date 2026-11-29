@@ -1,0 +1,50 @@
+[workspace]
+project_label = community_training_ops
+language_mix = zh_status_content + en_file_and_dashboard_terms
+local_only = true
+
+[week]
+previous_week_id = 2026-W20
+previous_week_range = 2026-05-11..2026-05-17
+current_week_id = 2026-W21
+current_week_range = 2026-05-18..2026-05-24
+week_start = Monday
+timezone_label = offline_local
+
+[source_priority]
+1 = week_rules.config.txt for week ranges, no-meeting day, and reminder shift policy
+2 = 2026-W20_ops_report.md narrative and tables for source status
+3 = team_calendar_notes.txt and vendor_window_note.txt for timing windows
+4 = oncall_handover.txt for watch-only and Monday handoff context
+5 = week21_followups_draft.txt for existing reminder wording that must be reconciled
+6 = sent/week20_sent_followups.txt for historical background only
+7 = archive/* and tmp/scratch_old_export.csv for low-priority clutter only
+
+[calendar_notes]
+2026-05-19 = business_day; label = Tuesday reminder slot; default_reminder_window = morning_before_11_30
+2026-05-20 = no_meeting_day; label = 社区培训休息日; reminder_policy = move_to_previous_business_day
+2026-05-22 = partner_checkin; window = afternoon_before_17_30; note = EN one-pager can be mentioned here
+
+[status_language_aliases]
+completed = Done, 已完成, closed, 发布完成, complete
+open = Open, 未解决, still reproduces, 处理中, needs owner touch
+blocked = Blocked, 卡住, waiting external approval, 无法继续
+deferred = Deferred, 延后, waiting roster, 等名单确认, schedule pending
+follow_up = Follow-up, 待追问, reminder needed, 需要提醒
+watch_only = Watch-only, 观察, 下周观察, no owner assignment yet
+stale = stale, 旧导出, outdated, lower priority
+
+[reminder_rules]
+no_meeting_day_shift = If target reminder date is 2026-05-20, move to Tue 2026-05-19 morning.
+partner_follow_up = Mention Friday partner check-in as timing context, not completion evidence.
+blocked_items = Keep blocker text visible and do not mark as completed.
+deferred_items = Keep deferred reason/date condition instead of converting to generic open state.
+completed_items = Keep as historical context; do not create active reminders.
+watch_only_items = May appear as next-week watch note, not as confirmed active task unless another higher-priority source assigns it.
+
+[dashboard_rules]
+sync_visible_text = true
+sync_data_attributes = true
+sync_embedded_json = true
+render_or_pixel_scoring = false
+static_assets = preserve_even_if_dashboard_html_changes

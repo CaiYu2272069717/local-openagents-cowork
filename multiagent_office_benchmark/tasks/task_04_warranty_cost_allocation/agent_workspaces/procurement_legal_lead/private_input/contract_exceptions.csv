@@ -1,0 +1,19 @@
+exception_id,exception_type,product_line,fault_type,supplier,effective_start,effective_end,override_share,cap_amount,applicability_note
+CE-CAP-NH-PUMP,CAP_AMOUNT,冷链泵组,泵体漏液,南衡传动,2026-01-01,2026-12-31,,1500.00,单供应商本次追偿金额封顶
+CE-SPLIT-GX7-CTRL,SPLIT_OVERRIDE,智控柜GX7,控制板烧蚀,星桥电子,2026-04-01,2026-12-31,0.70,,联合原因分摊改写
+CE-SPLIT-GX7-CTRL,SPLIT_OVERRIDE,智控柜GX7,控制板烧蚀,岚川组件,2026-04-01,2026-12-31,0.30,,联合原因分摊改写
+BG-CE-CAP-SVR-RACK,CAP_AMOUNT,服务器机柜A1,电源烧损,通鼎电源,2026-01-01,2026-12-31,,2200.00,服务器机柜电源类追偿封顶
+BG-CE-CAP-SVR-FAN,CAP_AMOUNT,服务器机柜A1,风扇异响,佳风电机,2026-01-01,2026-12-31,,800.00,服务器风扇追偿封顶
+BG-CE-SPLIT-HYD,SPLIT_OVERRIDE,工程机械液压B2,油缸密封失效,深液元件,2026-01-01,2026-12-31,0.65,,工程液压联合原因分摊
+BG-CE-SPLIT-HYD,SPLIT_OVERRIDE,工程机械液压B2,油缸密封失效,南衡材料,2026-01-01,2026-12-31,0.35,,工程液压配套材料分摊
+BG-CE-CAP-VLV-PRC,CAP_AMOUNT,精密阀门C3,阀芯磨损,瑞精阀业,2026-02-01,2026-12-31,,1100.00,精密阀门追偿封顶
+BG-CE-SPLIT-VLV,SPLIT_OVERRIDE,精密阀门C3,执行器故障,瑞精阀业,2026-04-01,2026-12-31,0.55,,执行器主体责任
+BG-CE-SPLIT-VLV,SPLIT_OVERRIDE,精密阀门C3,执行器故障,南衡传动,2026-04-01,2026-12-31,0.45,,执行器配套材料分摊
+BG-CE-CAP-MTR-A0,CAP_AMOUNT,工业电机A0,轴承烧蚀,云电电机,2026-01-01,2026-06-30,,950.00,工业电机追偿封顶,适用前半年
+BG-CE-CAP-CNTRL-D4,CAP_AMOUNT,数据采集D4,采集卡损坏,弘信电子,2026-03-01,2026-12-31,,1800.00,数采卡追偿封顶
+BG-CE-SPLIT-CNTRL,SPLIT_OVERRIDE,数据采集D4,采集卡损坏,弘信电子,2026-03-01,2026-12-31,0.80,,数采卡主体
+BG-CE-SPLIT-CNTRL,SPLIT_OVERRIDE,数据采集D4,采集卡损坏,佳达元件,2026-03-01,2026-12-31,0.20,,数采卡配套元件分摊
+BG-CE-LEGACY-2025,CAP_AMOUNT,旧产品线P0,外壳变形,已停用供应商,2025-01-01,2025-12-31,,500.00,已停用条款,2025 期生效已过期
+BG-CE-PENDING-CONS,CAP_AMOUNT,待启用产品Z9,待定故障类型,待定供应商,2027-01-01,2027-12-31,,0.00,未来期条款占位,本期不适用
+BG-CE-OOS-PHASE1,SPLIT_OVERRIDE,服务器机柜A1,电源烧损,通鼎电源,2026-01-01,2026-12-31,0.70,,服务器电源主体
+BG-CE-OOS-PHASE1,SPLIT_OVERRIDE,服务器机柜A1,电源烧损,佳风电机,2026-01-01,2026-12-31,0.30,,电源配套散热分摊

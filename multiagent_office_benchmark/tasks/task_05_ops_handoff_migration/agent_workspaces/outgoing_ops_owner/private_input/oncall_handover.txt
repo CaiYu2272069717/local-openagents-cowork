@@ -1,0 +1,9 @@
+# On-call handover / 值班交接
+
+Date: Sun 2026-05-17 evening
+
+- Monday morning watch: data import path for training CSV has been flaky. Relates to OPS-214 but handover does not close it.
+- If dashboard card still says OPS-214 resolved from export, prefer Week 20 narrative until a larger sample passes.
+- OPS-236 is an observation note: watch data imports Monday morning. No owner or due time assigned yet.
+- Avoid reopening OPS-207 label cleanup. That was completed; only dashboard current state text/data may need sync.
+- Volunteer roster wording: keep "deferred / 等名单确认" until actual roster arrives; don't call it blocked.

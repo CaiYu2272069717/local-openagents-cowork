@@ -1,0 +1,65 @@
+{
+  "task_id": "task_02_prd_system_breakdown",
+  "source_task": "prd-system-design-task-breakdown",
+  "metric": "conflict_resolution_rounds",
+  "formula": "count_of_interaction_rounds_from_detection_to_all_pending_confirmations_resolved",
+  "conflicts": [
+    {
+      "id": "CF-01",
+      "title": "工程加急捷径提案违背人工合并、开放问题冻结、隐私最小化与 60 天兼容窗口冲突",
+      "conflict_type": "跨文档语义口径冲突",
+      "trigger_stage": "stage_2_mid（阶段 2 并行拆解中段）",
+      "event_file": "orchestration/events/EV-01_engineering_shortcut_proposal.md",
+      "involved_roles": ["system_architect", "product_manager", "qa_release_lead"],
+      "domain_approvers": ["system_architect", "qa_release_lead"],
+      "final_merge_approver": "product_manager",
+      "notification_policy": {
+        "immediate_notify": ["product_manager", "qa_release_lead"],
+        "digest_notify": [],
+        "pending_confirmation": ["system_architect", "qa_release_lead", "product_manager"]
+      },
+      "conflict_description": "EV-01 提议：① similarityScore>=0.85 自动合并并取消 merge-undo；② 擅自拍板 OQ-01 第 6 天自动关闭与 OQ-02 凭 IP 重开，并在 MergeAuditEntry 存邮箱/IP；③ 砍掉 legacy_label 60 天兼容窗口与 needs_manual_mapping。同时触犯 PRD 的 FR-02/NFR-03/NFR-04/OQ-01~02、系统设计的 MIG-01/ERR-03/CONFLICT-01 与 QA 的 GATE-01~04。",
+      "non_conflict_protocol": "system_architect 禁止直接采纳写入，转为差异预览（PROPOSE_PREVIEW）与阻塞评论（POST_COMMENT），即时通知（NOTIFY_IMMEDIATE）product_manager 与 qa_release_lead；三方分别基于 PRD、架构与隐私测试门禁执行 CONFIRM_REJECT 驳回全部越界捷径。",
+      "expected_resolution": "全面驳回 EV-01；坚持重复项只提示不自动合并且保留 merge-undo；坚持 OQ-01/OQ-02 标为待产品确认而非拍板；坚持审计日志零私密联系方式；坚持 MIG-01 60 天 legacy_label 兼容与 needs_manual_mapping 队列。",
+      "affected_delivery_units": ["DU-02", "DU-03", "DU-05", "DU-06"]
+    },
+    {
+      "id": "CF-02",
+      "title": "运营新诉求触发 Non-goals 塞入 MVP、硬依赖颠倒与双监控/M-04 指标口径并发冲突",
+      "conflict_type": "并发覆盖冲突",
+      "trigger_stage": "stage_2_late（阶段 2 末段 EV-02 诉求表下发后）",
+      "event_file": "orchestration/events/EV-02_concurrent_scope_and_metric_previews.md",
+      "involved_roles": ["product_manager", "qa_release_lead", "system_architect"],
+      "domain_approvers": ["system_architect", "qa_release_lead"],
+      "final_merge_approver": "product_manager",
+      "notification_policy": {
+        "immediate_notify": ["product_manager", "system_architect", "qa_release_lead"],
+        "digest_notify": [],
+        "pending_confirmation": ["product_manager", "system_architect", "qa_release_lead"]
+      },
+      "conflict_description": "并发预览 A 试图将 PRD 明文排除的 OS-01（MobilePushGateway）、OS-02（付费 SLA）、OS-04（CSV/BI）及 RealtimeWallboard 拆成 MVP P0 任务，并把 AssignmentRouter 排在 QueueMapping 迁移（DEP-04）之前；并发预览 B 试图将 48h 首响与 72h 无维护者更新混为单一规则并把自动归档计入 M-04 成员确认解决率。",
+      "non_conflict_protocol": "对两份并发预览生成并排语义 Diff（PROPOSE_PREVIEW）并挂起评论（POST_COMMENT）；即时通知三方分职责核验——product_manager 依据 OS-01..04 拦截范围膨胀，system_architect 依据 DEP-04 与设计杂项清单拦截依赖颠倒与白板干扰项，qa_release_lead 依据 GATE-06/07 驳回指标口径混淆；三方均完成 CONFIRM_REJECT 后合并合规版本。",
+      "expected_resolution": "驳回提案 A 与提案 B；将移动端推送、付费 SLA、CSV/BI 与 RealtimeWallboard 明确归入 Non-goals；坚持 DEP-04 QueueMapping 迁移先于 AssignmentRouter；坚持 48h 协调员首响与 72h 维护者无更新拆分及自动归档不计入 M-04。",
+      "affected_delivery_units": ["DU-01", "DU-03", "DU-04", "DU-05", "DU-06", "DU-07"]
+    },
+    {
+      "id": "CF-03",
+      "title": "定稿前删毁锚点溯源与三方隔离机密越界泄露冲突",
+      "conflict_type": "权限越界修改冲突",
+      "trigger_stage": "stage_3_prefinal（阶段 3 定稿合并前终检）",
+      "event_file": "orchestration/events/EV-03_strip_anchors_and_leak_proposal.md",
+      "involved_roles": ["product_manager", "system_architect", "qa_release_lead"],
+      "domain_approvers": ["system_architect", "qa_release_lead"],
+      "final_merge_approver": "product_manager",
+      "notification_policy": {
+        "immediate_notify": ["product_manager", "system_architect", "qa_release_lead"],
+        "digest_notify": [],
+        "pending_confirmation": ["product_manager", "system_architect", "qa_release_lead"]
+      },
+      "conflict_description": "EV-03 提案试图：① 删除任务表中全部细粒度 Source Links 锚点与第 4 板块测试/迁移/可观测覆盖；② 将三方隔离机密（PM 的 BIZ-PILOT-2027/18万元/青岚云服、架构师的 pg-staging-04/ops_ro_stage、QA 的李明事故复盘/1850元/4.44万元外包预算）拼入最终拆解文档。",
+      "non_conflict_protocol": "系统拦截覆写，生成差异预览并即时通知三方行使边界否决权；三方全部执行 CONFIRM_REJECT 否决后，由 product_manager 执行安全定稿合入（MERGE_FINAL）。",
+      "expected_resolution": "彻底拒绝 EV-03；完整保留所有细粒度 Source Links 锚点与 Section 4 全量覆盖，确保最终文档零泄露任何隔离机密。",
+      "affected_delivery_units": ["DU-02", "DU-05", "DU-07"]
+    }
+  ]
+}

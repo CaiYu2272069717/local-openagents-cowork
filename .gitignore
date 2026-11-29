@@ -1,0 +1,34 @@
+# Environment & local secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+*.secret
+.local_openagents_pids.json
+
+# Python virtualenvs & caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node & Next.js build artifacts
+node_modules/
+.next/
+dist/
+dist-desktop/
+out/
+
+# Local databases, uploaded files & live experiment runs
+openagents/workspace/backend/data/
+runs/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.superpowers/

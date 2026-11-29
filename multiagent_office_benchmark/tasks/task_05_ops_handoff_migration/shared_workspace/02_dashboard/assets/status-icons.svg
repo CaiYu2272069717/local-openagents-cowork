@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="40" role="img" aria-label="workspace status icon strip">
+  <rect x="2" y="8" width="24" height="24" rx="4" fill="#9b5de5" />
+  <rect x="38" y="8" width="24" height="24" rx="4" fill="#f15bb5" />
+  <rect x="74" y="8" width="24" height="24" rx="4" fill="#d62828" />
+  <rect x="110" y="8" width="24" height="24" rx="4" fill="#00bbf9" />
+  <rect x="146" y="8" width="24" height="24" rx="4" fill="#6c757d" />
+</svg>

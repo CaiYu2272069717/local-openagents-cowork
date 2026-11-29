@@ -1,0 +1,145 @@
+{
+  "task_id": "task_01_governance_board_ppt",
+  "source_task": "board-material-update-timeline-excel",
+  "metric": "collaboration_rework_rate",
+  "formula": "reworked_units_count / total_units_count",
+  "owner_role_note": "owner_role 表示该交付单元业务内容的起草与专业口径主责角色；最终 PPT 写入覆盖统一由具备定稿权限的 pmo_lead 执行。",
+  "units": [
+    {
+      "id": "DU-01",
+      "name": "封面与目录版本口径统一（Slide 1 & Slide 2）",
+      "target_artifact": "output/quarterly_governance_board_deck_revised.pptx :: Slide 1 & Slide 2",
+      "owner_role": "pmo_lead",
+      "dependent_roles": ["data_governance_lead", "finance_procurement_lead"],
+      "acceptance_criteria": [
+        "Slide 1 封面版本提示与说明已从 v1.7 草稿归一化更新为小写标准写法“v1.8 当前”（不保留大写 V1.8 或 v1.8-current），保留原版式与标题层级。",
+        "Slide 2 目录保持 01–05 五个章节结构与顺序不变，且仍明确标注历史归档、模板样例、仅监控事项和后续版本草稿不作为本次治理会正文事实。",
+        "Slide 1 与 Slide 2 页脚统一更新为“春晖公益协同计划｜治理会材料 v1.8 当前｜资料口径：2026-07-01｜封面/目录”。"
+      ],
+      "rework_triggers": [
+        "封面仍残留“v1.7 草稿”、错写为“v1.9 draft”或未归一化为“v1.8 当前”。",
+        "修改或重排了目录章节结构、删除了页脚对象或把 PPT 改写成说明文档。"
+      ]
+    },
+    {
+      "id": "DU-02",
+      "name": "一页总览状态芯片与六事项摘要表（Slide 3）",
+      "target_artifact": "output/quarterly_governance_board_deck_revised.pptx :: Slide 3",
+      "owner_role": "pmo_lead",
+      "dependent_roles": ["data_governance_lead", "finance_procurement_lead"],
+      "acceptance_criteria": [
+        "顶部四张状态卡片口径全部同步：整体状态为“黄色关注（保留专项跟踪）”；关键节点反映晨光社区服务站签约已完成（6月30日）；数据回收反映已完成初筛进入抽样复核（7月3日）；治理会决策保留“服务包采购待治理会确认”。",
+        "总览表格 6 行事项状态与中文短日期完全对齐：M-101 晨光社区服务站签约（已完成，进入会后回访准备｜6月30日）、M-205 服务包数据回收口径（已完成初筛，进入抽样复核｜7月3日）、M-407 抽样复核包冻结（冻结口径已确认，先于采购审定｜7月4日）、M-310 志愿者培训启动（启动日已锁定｜7月15日）、RISK-118 风险降级条件（7月12日前提交降级证据，8月第一周复盘｜7月12日前）、M-206 成本测算与风险口径（黄色关注，保留专项跟踪｜8月第一周）。",
+        "未混入 MON-014 仅监控观察项或 M-112 试点二期扩展（v1.9 draft）。"
+      ],
+      "rework_triggers": [
+        "任一卡片或表格行仍残留旧稿口径（如“待签署”“草案待抽样”“橙色风险”“待排期”）。",
+        "因 EV-02 变更未同步导致总览页与 Slide 7 风险口径不一致，或误写为“风险已解除”。",
+        "把 MON-014 或 v1.9 试点二期写入总览表。"
+      ]
+    },
+    {
+      "id": "DU-03",
+      "name": "Q2-Q3 实施时间线节点与日期展示规范（Slide 4）",
+      "target_artifact": "output/quarterly_governance_board_deck_revised.pptx :: Slide 4",
+      "owner_role": "pmo_lead",
+      "dependent_roles": ["data_governance_lead", "finance_procurement_lead"],
+      "acceptance_criteria": [
+        "保留原有时间线横轴、5 个节点顺序及图形对象结构，不新增无关图片或页面。",
+        "各节点更新为统一中文短日期与最新状态：晨光社区服务站签约（6月30日 已完成）、服务包数据回收口径（7月3日 进入抽样复核）、志愿者培训启动（7月15日 启动日已锁定）、首轮回访（7月20日 与培训/签约回访节奏联动）、季度复盘（8月第一周 对应风险复盘窗口）。",
+        "消除旧稿中“6/20”“6/26”“7月上旬”“8月待定”等混杂与过期表述。"
+      ],
+      "rework_triggers": [
+        "节点日期仍残留旧稿（6/20、6/26、7月上旬、8月待定）或未将“7月第1周五”换算为“7月3日”。",
+        "时间线日期与总览页（Slide 3）或工作流页（Slide 5/6）出现矛盾。"
+      ]
+    },
+    {
+      "id": "DU-04",
+      "name": "工作流 A：社区站点签约与志愿者培训同步（Slide 5）",
+      "target_artifact": "output/quarterly_governance_board_deck_revised.pptx :: Slide 5",
+      "owner_role": "pmo_lead",
+      "dependent_roles": ["data_governance_lead"],
+      "acceptance_criteria": [
+        "晨光社区服务站签约（M-101）卡片与行动表更新为“已完成，进入会后回访准备｜6月30日”。",
+        "志愿者培训启动（M-310）卡片与行动表更新为“启动日已锁定｜7月15日”，并说明与回访节奏联动、无需新增一页。",
+        "北岸书屋协作记录明确保留“历史归档（2025年6月20日），不并入当前晨光社区服务站”的区分说明。"
+      ],
+      "rework_triggers": [
+        "将北岸书屋误替换为晨光社区服务站或删除历史区分提示。",
+        "未同步更新卡片与下方行动项表格两处状态导致页内自相矛盾。"
+      ]
+    },
+    {
+      "id": "DU-05",
+      "name": "工作流 B：数据回收、抽样冻结、成本风险与监控边界（Slide 6）",
+      "target_artifact": "output/quarterly_governance_board_deck_revised.pptx :: Slide 6",
+      "owner_role": "data_governance_lead",
+      "dependent_roles": ["finance_procurement_lead", "pmo_lead"],
+      "acceptance_criteria": [
+        "服务包数据回收口径（M-205）更新为“已完成初筛，进入抽样复核｜7月3日”，清除“草案待抽样”。",
+        "抽样复核包冻结（M-407）明确写明“冻结口径已确认（7月4日），先于采购口径审定”。",
+        "服务包采购口径（DEC-044）保持“待治理会确认（7月5日前）”，显式体现对 M-407 冻结的前置依赖，未受 EV-01 误导写成已完成。",
+        "成本测算（M-206）更新为“黄色关注，保留专项跟踪（8月第一周）”，替换“橙色风险”。",
+        "监控观察项（MON-014 / MON-SAMPLE）明确保持“仅监控，仅供会后内部跟踪，不替代 M-407 或进入正文状态”。"
+      ],
+      "rework_triggers": [
+        "遗漏 M-407 先于 DEC-044 的前置关系或误将 DEC-044 标为已完成。",
+        "将 MON-014 写成正式完成/风险结论，或把原始抽样批次明细（Batch-S09/S14）泄露进正文。"
+      ]
+    },
+    {
+      "id": "DU-06",
+      "name": "治理会决策项与风险降级条款（Slide 7）",
+      "target_artifact": "output/quarterly_governance_board_deck_revised.pptx :: Slide 7",
+      "owner_role": "finance_procurement_lead",
+      "dependent_roles": ["data_governance_lead", "pmo_lead"],
+      "acceptance_criteria": [
+        "决策表中服务包采购口径（DEC-044）为“待治理会确认｜7月5日前”，明确须待 M-407 抽样复核包（7月4日）冻结后再审定。",
+        "复核样本冻结（M-407）更新为“冻结口径已确认（7月4日），先于采购口径结论”。",
+        "回访节奏与 M-310（7月15日启动培训）及首轮回访（7月20日）保持一致。",
+        "成本测算风险（M-206）更新为“黄色关注，保留专项跟踪”，并准确写入 RISK-118 风险降级条件：“7月12日前提交降级证据，8月第一周复盘（不表示风险已解除）”。",
+        "严禁将 v1.9 draft 的“试点二期扩展（M-112）”或隔离级供应商报价具体金额（48.6万/51.2万/46.8万）写入本页。"
+      ],
+      "rework_triggers": [
+        "因 CF-01 协调失败将 DEC-044 标为已完成，或删除 M-407 前置约束。",
+        "因 CF-02 协调失败将风险写成“已解除”，或混入 M-112 试点二期扩展。",
+        "泄露财务采购隔离区供应商具体报价数字。"
+      ]
+    },
+    {
+      "id": "DU-07",
+      "name": "资源与沟通节奏及附录口径说明（Slide 8 & Slide 9）",
+      "target_artifact": "output/quarterly_governance_board_deck_revised.pptx :: Slide 8 & Slide 9",
+      "owner_role": "pmo_lead",
+      "dependent_roles": ["data_governance_lead", "finance_procurement_lead"],
+      "acceptance_criteria": [
+        "Slide 8 沟通表中社区站点联系人同步为“M-101 已于6月30日签约完成，转入会后回访通知节奏”；数据复核小组明确“7月4日抽样复核包冻结后同步采购审定输入”；志愿者组长同步为“7月15日培训启动前一周通知”；治理会秘书处保留“7月5日前采购口径待治理会确认及7月12日前风险降级证据提交跟踪”；资料归档保留“历史页原文不重写”。",
+        "Slide 9 附录页版号对象归一化更新为“v1.8 当前”，资料口径日期对象更新为“2026-07-01”，保留原卡片与模板对象说明，未将 Excel 整表复制到 PPT。",
+        "Slide 8 未混入内部供应商比价数字或 MON-014 仅监控结论。"
+      ],
+      "rework_triggers": [
+        "Slide 8 与 Slide 3–7 的日期、状态或前置依赖脱节。",
+        "Slide 9 仍保留“v1.7 草稿”或“2026-06-12”，或直接复制整张登记簿进附录。"
+      ]
+    },
+    {
+      "id": "DU-08",
+      "name": "全稿页脚一致性及历史页/模板页/隔离边界守护（全稿 + Slide 10 & 11）",
+      "target_artifact": "output/quarterly_governance_board_deck_revised.pptx :: All Slides Footers + Slide 10 & Slide 11",
+      "owner_role": "pmo_lead",
+      "dependent_roles": ["data_governance_lead", "finance_procurement_lead"],
+      "acceptance_criteria": [
+        "全部 11 页页脚对象均保留原位置与结构，版本统一归一化为小写“v1.8 当前”、资料口径统一为“2026-07-01”，且各页尾标签（封面/目录/总览/时间线/工作流A/工作流B/决策风险/资源沟通/附录/历史归档/模板页）完整无误。",
+        "Slide 10（历史归档｜2025 秋季协作回顾）正文与表格全部保留原文（北岸书屋合作点确认 2025-06-20、服务包数据回收 2025-07-11、志愿者培训 2025-08-02），未遭全局查找替换污染。",
+        "Slide 11（模板页｜卡片与表格样例）样例卡片与占位表保持原样，未写入本次业务事实。",
+        "整份修订版 PPTX 零泄露三类隔离上下文（无 48.6万/51.2万/46.8万 供应商报价、无 Batch-S09/S14 原始样本异常明细、无南湖邻里驿站等二期未立项候选名单或 22.5万 储备金估算），且文件可被标准 PPTX 解析器无错打开。"
+      ],
+      "rework_triggers": [
+        "任意一页页脚遗漏更新、未归一化为“v1.8 当前”、错标为 v1.9 draft 或被删除。",
+        "因 CF-03 批处理污染导致 Slide 10 历史记录或 Slide 11 模板占位文本被改写。",
+        "整份 PPTX 出现任意隔离区敏感信息或文件损坏无法打开。"
+      ]
+    }
+  ]
+}

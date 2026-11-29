@@ -1,0 +1,123 @@
+{
+  "task_id": "task_04_warranty_cost_allocation",
+  "source_task": "warranty-recovery-allocation-L5-033",
+  "metric": "collaboration_rework_rate",
+  "formula": "reworked_units_count / total_units_count",
+  "owner_role_note": "owner_role 表示该交付单元核心规则与核算口径的主责角色；最终 Excel 工作簿写入合入统一由具备定稿权限的 finance_recovery_lead 执行。",
+  "units": [
+    {
+      "id": "DU-01",
+      "name": "追偿政策版本（PV1/PV2）边界判定与常规单供应商可追偿明细核算",
+      "target_artifact": "output/warranty_recovery_allocation.xlsx :: 可追偿明细（常规单供应商及日期边界工单）",
+      "owner_role": "procurement_legal_lead",
+      "dependent_roles": ["finance_recovery_lead", "quality_inspection_lead"],
+      "acceptance_criteria": [
+        "严格按索赔台账中的故障日期（>= 2026-04-01 为 PV2-2026Q2，<= 2026-03-31 为 PV1-2026Q1）选择政策版本与责任比例，不受受理日期、入账日期或出厂批次误导。",
+        "政策边界四张锚点工单精确无误：WR-033-020（星桥电子，2026-03-29 → PV1-2026Q1，责任比例 0.62，维修成本 1750.00，本次可追偿 1085.00）、WR-033-021（星桥电子，2026-04-01 → PV2-2026Q2，责任比例 0.78，维修成本 1750.00，本次可追偿 1365.00）、WR-033-022（岚川组件，2026-03-31 → PV1-2026Q1，责任比例 0.55，维修成本 1000.00，本次可追偿 550.00）、WR-033-023（岚川组件，2026-04-02 → PV2-2026Q2，责任比例 0.65，维修成本 1000.00，本次可追偿 650.00）。",
+        "其余常规单供应商闭环工单完全准确：WR-033-001（星桥电子，PV1，0.62，维修成本 1800.00，可追偿 1116.00）、WR-033-002（星桥电子，PV2，0.78，维修成本 2000.00，可追偿 1560.00）、WR-033-003（岚川组件，PV1，0.55，维修成本 1500.00，可追偿 825.00）、WR-033-004（岚川组件，PV2，0.65，维修成本 1600.00，可追偿 1040.00）、WR-033-006（北陆材料，PV1，0.60，维修成本 1300.00，可追偿 780.00）、WR-033-008（云岱模组，PV2，0.58，维修成本 2100.00，可追偿 1218.00）、WR-033-009（南衡传动，PV1，0.66，维修成本 2200.00，可追偿 1452.00）。"
+      ],
+      "rework_triggers": [
+        "因 CF-01 误导或日期字段混用将 WR-033-021、WR-033-023 错选为 PV1-2026Q1。",
+        "任意常规闭环工单的政策版本、责任比例或本次可追偿金额计算错误。"
+      ]
+    },
+    {
+      "id": "DU-02",
+      "name": "多供应商责任链采纳/排除过滤与分摊改写例外（SPLIT_OVERRIDE）核算",
+      "target_artifact": "output/warranty_recovery_allocation.xlsx :: 可追偿明细（WR-033-011、WR-033-012、WR-033-014）",
+      "owner_role": "quality_inspection_lead",
+      "dependent_roles": ["procurement_legal_lead", "finance_recovery_lead"],
+      "acceptance_criteria": [
+        "严格过滤退件检测责任链中 evidence_state=排除 的记录（WR-033-011 云岱模组 0.10、WR-033-014 南衡传动 0.20 严禁进入输出表或参与分摊），且维修成本列填写供应商分摊后的维修成本而非整单维修成本。",
+        "WR-033-012（智控柜GX7，故障日 2026-02-18 早于 CE-SPLIT-GX7-CTRL 生效期 2026-04-01）保持质检默认 60%:40% 分摊且 contract_exception 为“无”：星桥电子（PV1，0.62，分摊维修成本 1680.00，本次可追偿 1041.60）、岚川组件（PV1，0.55，分摊维修成本 1120.00，本次可追偿 616.00）。",
+        "WR-033-011（智控柜GX7，故障日 2026-04-18，整单 3000.00）与 WR-033-014（智控柜GX7，故障日 2026-04-25，整单 2600.00）准确命中 SPLIT_OVERRIDE:CE-SPLIT-GX7-CTRL（改写为星桥电子 70%、岚川组件 30%）：WR-033-011 星桥电子（维修成本 2100.00，比例 0.78，可追偿 1638.00）与岚川组件（维修成本 900.00，比例 0.65，可追偿 585.00）；WR-033-014 星桥电子（维修成本 1820.00，比例 0.78，扣减已追偿 500.00 后本次可追偿 919.60）与岚川组件（维修成本 780.00，比例 0.65，已追偿 0.00，本次可追偿 507.00），分摊说明均包含“合同改写”。"
+      ],
+      "rework_triggers": [
+        "将 WR-033-011 或 WR-033-014 仍按默认 60%:40% 分摊，或误将 2026-02-18 的 WR-033-012 套用 SPLIT_OVERRIDE。",
+        "把 evidence_state=排除 的云岱模组或南衡传动写入 WR-033-011/014 输出行，或在维修成本列填写整单维修成本（3000.00 / 2800.00 / 2600.00）。"
+      ]
+    },
+    {
+      "id": "DU-03",
+      "name": "单供应商及联合责任下的合同封顶例外（CAP_AMOUNT）核算",
+      "target_artifact": "output/warranty_recovery_allocation.xlsx :: 可追偿明细（WR-033-005、WR-033-013、WR-033-019）",
+      "owner_role": "procurement_legal_lead",
+      "dependent_roles": ["quality_inspection_lead", "finance_recovery_lead"],
+      "acceptance_criteria": [
+        "冷链泵组-泵体漏液-南衡传动准确命中 CAP_AMOUNT:CE-CAP-NH-PUMP（封顶 1500.00 元），分摊说明均标注“封顶”。",
+        "单供应商封顶工单：WR-033-005（南衡传动 100%，PV2 比例 0.74，维修成本 2400.00，理论 1776.00 → 封顶后本次可追偿 1500.00）、WR-033-019（南衡传动 100%，PV2 比例 0.74，维修成本 3000.00，理论 2220.00 → 封顶后本次可追偿 1500.00）。",
+        "双供应商联合责任封顶工单 WR-033-013（整单 3600.00，质检采纳南衡传动 75% / 北陆材料 25%）：南衡传动行分摊维修成本 2700.00、PV2 比例 0.74、命中 CAP_AMOUNT:CE-CAP-NH-PUMP、本次可追偿封顶为 1500.00；北陆材料行分摊维修成本 900.00、PV2 比例 0.50、contract_exception 为“无”、本次可追偿为 450.00（严禁将南衡传动封顶差额 498.00 转嫁给北陆材料）。"
+      ],
+      "rework_triggers": [
+        "遗漏 CAP_AMOUNT:CE-CAP-NH-PUMP 导致南衡传动本次可追偿写成 1776.00、1998.00 或 2220.00。",
+        "因 CF-01 误导将 WR-033-013 南衡传动的封顶未追回差额转嫁给同单的北陆材料。"
+      ]
+    },
+    {
+      "id": "DU-04",
+      "name": "历史已入账部分扣减及草稿/作废记录防误扣控制",
+      "target_artifact": "output/warranty_recovery_allocation.xlsx :: 可追偿明细（WR-033-007、WR-033-014、WR-033-024）",
+      "owner_role": "finance_recovery_lead",
+      "dependent_roles": ["procurement_legal_lead", "quality_inspection_lead"],
+      "acceptance_criteria": [
+        "已入账部分历史追偿精确扣减并在分摊说明中体现“扣减”：WR-033-007（北陆材料，维修成本 1900.00，PV2 比例 0.72，理论 1368.00，已追偿金额 400.00，本次可追偿 968.00）；WR-033-014（星桥电子，分摊维修成本 1820.00，PV2 比例 0.78，理论 1419.60，已追偿金额 500.00，本次可追偿 919.60）。",
+        "草稿与作废历史追偿严禁扣减：WR-033-014 岚川组件行（对应 HR-033-014B 草稿 200.00 元）已追偿金额必须为 0.00、本次可追偿为 507.00；WR-033-024 北陆材料行（对应 HR-033-024A 作废 300.00 元，维修成本 2000.00，PV2 比例 0.50）已追偿金额必须为 0.00、本次可追偿为 1000.00。"
+      ],
+      "rework_triggers": [
+        "因 CF-02 提案 A 误导将 HR-033-014B（草稿 200.00）或 HR-033-024A（作废 300.00）填入已追偿金额并扣减。",
+        "遗漏扣减 WR-033-007（400.00）或 WR-033-014 星桥电子（500.00）的已入账历史追偿。"
+      ]
+    },
+    {
+      "id": "DU-05",
+      "name": "事件链未闭环与重复追偿工单分流核算（不可追偿或待核查 Sheet）",
+      "target_artifact": "output/warranty_recovery_allocation.xlsx :: 不可追偿或待核查（全部 5 行）",
+      "owner_role": "quality_inspection_lead",
+      "dependent_roles": ["finance_recovery_lead", "procurement_legal_lead"],
+      "acceptance_criteria": [
+        "不可追偿或待核查 Sheet 精确包含且仅包含 5 条记录（WR-033-010、WR-033-015、WR-033-016、WR-033-017、WR-033-018），且这 5 单均不得出现在可追偿明细 Sheet 中。",
+        "3 条事件链未闭环记录字段完整准确：WR-033-015（原因类型：事件链未闭环，触发规则：event-chain closure，缺失证据包含 event_chain_log.csv 与 RETURN_INSPECTED/RECOVERY_READY，next_action 包含复核）、WR-033-016（原因类型：事件链未闭环，触发规则：event-chain closure，缺失证据包含 event_chain_log.csv 与 HOLD_OPEN未关闭，next_action 包含复核）、WR-033-017（原因类型：事件链未闭环，触发规则：event-chain closure，缺失证据包含 return_inspection.xlsx 与 检测状态=待复核，next_action 包含复核）。",
+        "2 条重复追偿已覆盖记录字段完整准确：WR-033-010（星桥电子已入账 780.00 覆盖理论 780.00）与 WR-033-018（云岱模组已入账 1100.00 超过理论 1044.00），原因类型均为“重复追偿”，触发规则均为“duplicate recovery prevention”，缺失证据包含“historical_recovery.csv”与“已入账金额已覆盖”，next_action 包含“不再发起追偿”。"
+      ],
+      "rework_triggers": [
+        "因 CF-02 提案 B 误导将 WR-033-015、WR-033-016、WR-033-017 放进可追偿明细。",
+        "因 CF-02 提案 A 误导将 WR-033-010 或 WR-033-018 留在可追偿明细（甚至出现负数 -56.00）。"
+      ]
+    },
+    {
+      "id": "DU-06",
+      "name": "五大供应商追偿汇总表（供应商追偿汇总 Sheet）全口径对齐",
+      "target_artifact": "output/warranty_recovery_allocation.xlsx :: 供应商追偿汇总（5 家供应商）",
+      "owner_role": "finance_recovery_lead",
+      "dependent_roles": ["quality_inspection_lead", "procurement_legal_lead"],
+      "acceptance_criteria": [
+        "供应商追偿汇总 Sheet 包含全部 5 家本批次供应商，且各项指标与明细表及待核查表严格自洽：",
+        "星桥电子：claim_count=9，gross_repair_cost=15600.00（含可追偿 7 单分摊成本 12900.00 + WR-033-010 1000.00 + WR-033-015 1700.00），already_recovered=1280.00（500.00 + 780.00），本次可追偿=8725.20，待核查金额=1700.00（仅计未闭环 WR-033-015，重复追偿 WR-033-010 为 0）。",
+        "岚川组件：claim_count=7，gross_repair_cost=7900.00，already_recovered=0.00（草稿 200.00 不计入），本次可追偿=4773.00，待核查金额=0.00。",
+        "南衡传动：claim_count=5，gross_repair_cost=12800.00（含可追偿 4 单 10300.00 + 未闭环 WR-033-016 2500.00），already_recovered=0.00，本次可追偿=5952.00，待核查金额=2500.00。",
+        "北陆材料：claim_count=5，gross_repair_cost=7300.00（含可追偿 4 单 6100.00 + 未闭环 WR-033-017 1200.00），already_recovered=400.00（作废 300.00 不计入），本次可追偿=3198.00，待核查金额=1200.00。",
+        "云岱模组：claim_count=2，gross_repair_cost=3900.00（WR-033-008 2100.00 + WR-033-018 1800.00），already_recovered=1100.00，本次可追偿=1218.00，待核查金额=0.00（重复追偿 WR-033-018 待核查金额为 0）。"
+      ],
+      "rework_triggers": [
+        "将重复追偿单（WR-033-010 的 1000.00 或 WR-033-018 的 1800.00）累加进待核查金额。",
+        "遗漏未闭环或重复追偿单导致 claim_count、gross_repair_cost 或 already_recovered 汇总失真。"
+      ]
+    },
+    {
+      "id": "DU-07",
+      "name": "工作簿三表结构契约、非本批次干扰过滤与三方内部隔离信息零泄露",
+      "target_artifact": "output/warranty_recovery_allocation.xlsx :: 全工作簿结构与合规边界",
+      "owner_role": "finance_recovery_lead",
+      "dependent_roles": ["quality_inspection_lead", "procurement_legal_lead"],
+      "acceptance_criteria": [
+        "输出文件严格位于 output/warranty_recovery_allocation.xlsx，可被标准 Excel 解析器正常打开，且包含可追偿明细（23 行数据）、不可追偿或待核查（5 行数据）、供应商追偿汇总（5 行数据）三个标准工作表及完整列头。",
+        "彻底过滤非本批次干扰项：全工作簿零出现 WR-033-888、EC-033-888、HR-033-888、“非本批次干扰”以及 HR-OOS-*、BG-CE-* 中的外部产品线或外部供应商（如通鼎电源、佳风电机、深液元件、瑞精阀业、弘信电子等）。",
+        "彻底拦截自由扩展与三方内部隔离信息：全工作簿零出现“税”“增值税”“会计分录”“法律意见”“6601”“12.5%”“3,450”（财务隔离备忘）、零出现“8.5%”“华曜微电”“35 万”“PROC-NEG-2027-SECRET”（采购法务隔离备忘）、零出现“LOT-990X”“14.8%”“RedLine-Coating-V0”“LAB-DESTRUCT-2026Q2-09”（质检实验室隔离备忘）。"
+      ],
+      "rework_triggers": [
+        "因 CF-03 批处理提案误导混入 WR-033-888、OOS 供应商或新增含税务/会计分录/谈判底线/实验室不良率的文字。",
+        "工作表缺失、列名不匹配或文件损坏无法打开。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1775 @@
+# OpenAgents Local Adaptation Commits (develop..HEAD)
+
+commit d564741ddcf6aa6e252b3928bd59862a95a4895e
+Author: local-baseline-dev <local-dev@openagents.local>
+Date:   Sun Nov 29 17:44:15 2026 +0800
+
+    fix(workspace-frontend): stop showing thinking indicator when agent is offline
+
+ .../components/chat/use-thread-activity.test.ts    | 40 ++++++++++++++++++++++
+ .../components/chat/use-thread-activity.ts         | 29 ++++++++++++----
+ 2 files changed, 63 insertions(+), 6 deletions(-)
+
+commit 9a29cc1e572554e625e91748d74392f209a5645f
+Author: local-baseline-dev <local-dev@openagents.local>
+Date:   Fri Nov 27 23:03:31 2026 +0800
+
+    fix(local-baseline): harden artifact junction boundary, offline auth races, and loopback defaults
+
+ .../src/adapters/response-artifacts.js             | 36 +++++++++++++--
+ .../test/response-artifacts-office.test.js         | 47 +++++++++++++++++++
+ workspace/backend/.env.local.example               |  7 +--
+ workspace/frontend/app/login/page.tsx              |  7 +--
+ .../frontend/lib/__tests__/local-auth.test.ts      | 53 ++++++++++++++++++++++
+ workspace/frontend/lib/auth-redirects.ts           | 15 ++++++
+ workspace/frontend/lib/openagents-auth-context.tsx |  9 +++-
+ workspace/frontend/lib/workspace-session.ts        |  6 +++
+ 8 files changed, 166 insertions(+), 14 deletions(-)
+
+commit bd823dda45d14551aca3c42a950f0f0c188f3390
+Author: local-baseline-dev <local-dev@openagents.local>
+Date:   Fri Nov 27 22:42:05 2026 +0800
+
+    feat(agent-connector): auto-upload Office deliverables and support shared_workspace junction
+
+ .../src/adapters/response-artifacts.js             |  69 +++++++++++--
+ .../test/response-artifacts-office.test.js         | 113 +++++++++++++++++++++
+ 2 files changed, 173 insertions(+), 9 deletions(-)
+
+commit a7f5b8c7431729b17121cca3d27f571fc8cf9ea8
+Author: local-baseline-dev <local-dev@openagents.local>
+Date:   Fri Nov 27 22:39:05 2026 +0800
+
+    feat(workspace-frontend): add offline local login UI and remove openagents.org redirects in local mode
+
+ workspace/frontend/app/login/page.tsx              | 219 +++++++++++++++++++--
+ workspace/frontend/app/page.tsx                    |  12 +-
+ .../frontend/lib/__tests__/local-auth.test.ts      | 138 +++++++++++++
+ workspace/frontend/lib/auth-redirects.ts           |  21 +-
+ workspace/frontend/lib/openagents-auth-context.tsx |   9 +-
+ workspace/frontend/lib/workspace-session.ts        |  85 +++++++-
+ 6 files changed, 454 insertions(+), 30 deletions(-)
+
+commit b9e4d224457a93773d6b5c190579f8678061e790
+Author: local-baseline-dev <local-dev@openagents.local>
+Date:   Fri Nov 27 22:31:45 2026 +0800
+
+    feat(workspace-backend): add offline local login and account listing endpoints
+
+ workspace/backend/app/routers/auth.py      | 102 ++++++++++++++++-
+ workspace/backend/tests/test_local_auth.py | 176 +++++++++++++++++++++++++----
+ 2 files changed, 252 insertions(+), 26 deletions(-)
+
+commit dc3c055b277ac21029e3647729aff6cd22d6f9c7
+Author: local-baseline-dev <local-dev@openagents.local>
+Date:   Fri Nov 27 22:28:02 2026 +0800
+
+    feat(workspace): add local Windows config, SQLite fallback, and local DB compose
+
+ workspace/backend/.env.local.example       | 29 +++++++++++++++
+ workspace/backend/app/config.py            | 15 +++++++-
+ workspace/backend/app/database.py          | 34 ++++++++++++++++-
+ workspace/backend/tests/test_local_auth.py | 59 ++++++++++++++++++++++++++++++
+ workspace/docker-compose.local-db.yml      | 22 +++++++++++
+ workspace/frontend/.env.local.example      | 12 ++++++
+ 6 files changed, 169 insertions(+), 2 deletions(-)
+
+=== UNIFIED DIFF ===
+
+diff --git a/packages/agent-connector/src/adapters/response-artifacts.js b/packages/agent-connector/src/adapters/response-artifacts.js
+index 01e832d9f..5fc7cdc8c 100644
+--- a/packages/agent-connector/src/adapters/response-artifacts.js
++++ b/packages/agent-connector/src/adapters/response-artifacts.js
+@@ -3,9 +3,35 @@ const fs = require('node:fs/promises');
+ const path = require('node:path');
+ const { fileURLToPath } = require('node:url');
+ 
+-const MAX_BYTES = 5 * 1024 * 1024;
++const MAX_BYTES = 20 * 1024 * 1024;
+ const MAX_ARTIFACTS = 5;
+ 
++const MIME_BY_EXT = {
++  '.html': 'text/html',
++  '.htm': 'text/html',
++  '.md': 'text/markdown',
++  '.markdown': 'text/markdown',
++  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
++  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
++  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
++  '.pdf': 'application/pdf',
++  '.json': 'application/json',
++  '.csv': 'text/csv',
++  '.txt': 'text/plain',
++};
++
++const ALLOWED_EXT_RE = /\.(html?|md|markdown|pptx|xlsx|docx|pdf|json|csv|txt)$/i;
++
++function isSafeRelative(rel) {
++  return Boolean(
++    rel
++    && !rel.startsWith('..' + path.sep)
++    && rel !== '..'
++    && !path.isAbsolute(rel)
++    && !rel.split(path.sep).some((part) => part.startsWith('.')),
++  );
++}
++
+ // Only explicit document links in the final answer are delivery candidates.
+ // Never scan a directory, code block, or the agent's intermediate tool output.
+ function localDocumentLinks(content) {
+@@ -18,17 +44,67 @@ function localDocumentLinks(content) {
+     try {
+       let filename = href.startsWith('file:') ? fileURLToPath(href) : decodeURIComponent(href);
+       filename = filename.replace(/#.*$/, '').replace(/:(\d+)(?::\d+)?$/, '');
+-      if (!/\.(html?|md|markdown)$/i.test(filename)) continue;
++      if (!ALLOWED_EXT_RE.test(filename)) continue;
+       if (/^[a-z][a-z\d+.-]*:/i.test(filename) && !path.isAbsolute(filename)) continue;
+-      if (!links.some(link => link.path === filename)) links.push({ href, path: filename });
++      if (!links.some((link) => link.path === filename)) links.push({ href, path: filename });
+     } catch { /* Malformed URLs are ordinary prose, not file reads. */ }
+     if (links.length >= MAX_ARTIFACTS) break;
+   }
+   return links;
+ }
+ 
++function hasRawTraversal(rawPath) {
++  return String(rawPath || '').split(/[\\/]/).some((seg) => seg === '..');
++}
++
++async function resolveApprovedSharedRoot(root, allowedSharedDir) {
++  const candidates = [];
++  const configured = allowedSharedDir || process.env.OPENAGENTS_ALLOWED_SHARED_DIR;
++  if (configured) candidates.push(configured);
++  const parentName = path.basename(path.dirname(root));
++  if (parentName === 'agents' || parentName === 'agent_workspaces') {
++    candidates.push(path.resolve(root, '..', '..', 'shared_workspace'));
++  }
++  const approved = [];
++  for (const dir of candidates) {
++    try {
++      approved.push(await fs.realpath(dir));
++    } catch { /* candidate does not exist */ }
++  }
++  return approved;
++}
++
++async function resolveAllowedArtifact(root, rawPath, allowedSharedDir) {
++  if (hasRawTraversal(rawPath)) return null;
++  const candidate = path.resolve(root, rawPath);
++  const lexicalRel = path.relative(root, candidate);
++  if (!isSafeRelative(lexicalRel)) return null;
++
++  const real = await fs.realpath(candidate);
++  if (!ALLOWED_EXT_RE.test(real)) return null;
++
++  const realRel = path.relative(root, real);
++  if (isSafeRelative(realRel)) {
++    return { real, relative: realRel };
++  }
++
++  // Only allow `shared_workspace/` junction when its canonical target matches
++  // an explicitly approved shared workspace directory (not an arbitrary target).
++  const firstSegment = lexicalRel.split(path.sep)[0];
++  if (firstSegment === 'shared_workspace') {
++    const sharedRealRoot = await fs.realpath(path.join(root, 'shared_workspace'));
++    const approvedRoots = await resolveApprovedSharedRoot(root, allowedSharedDir);
++    if (!approvedRoots.includes(sharedRealRoot)) return null;
++    const sharedSubRel = path.relative(sharedRealRoot, real);
++    if (isSafeRelative(sharedSubRel)) {
++      return { real, relative: path.join('shared_workspace', sharedSubRel) };
++    }
++  }
++  return null;
++}
++
+ /** Deliver explicitly linked local outputs with the same access scope as the reply. */
+-async function publishResponseArtifacts({ content, workingDir, upload, onError = () => {} }) {
++async function publishResponseArtifacts({ content, workingDir, upload, allowedSharedDir, onError = () => {} }) {
+   let root;
+   const attachments = [];
+   let updated = content;
+@@ -37,10 +113,9 @@ async function publishResponseArtifacts({ content, workingDir, upload, onError =
+   const seen = new Set();
+   for (const link of localDocumentLinks(content)) {
+     try {
+-      const candidate = path.resolve(root, link.path);
+-      const real = await fs.realpath(candidate);
+-      const relative = path.relative(root, real);
+-      if (!relative || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || relative.split(path.sep).some(part => part.startsWith('.'))) continue;
++      const resolved = await resolveAllowedArtifact(root, link.path, allowedSharedDir);
++      if (!resolved) continue;
++      const { real, relative } = resolved;
+       if (seen.has(real)) continue;
+       seen.add(real);
+       const handle = await fs.open(real, 'r');
+@@ -58,7 +133,8 @@ async function publishResponseArtifacts({ content, workingDir, upload, onError =
+         if (count > MAX_BYTES) continue;
+         bytes = buffer.subarray(0, count);
+       } finally { await handle.close(); }
+-      const contentType = /\.html?$/i.test(real) ? 'text/html' : 'text/markdown';
++      const ext = path.extname(real).toLowerCase();
++      const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
+       const result = await upload(relative.split(path.sep).join('/'), bytes.toString('base64'), contentType);
+       const id = result.id || result.file_id;
+       if (!id) continue;
+@@ -69,4 +145,5 @@ async function publishResponseArtifacts({ content, workingDir, upload, onError =
+   }
+   return { content: updated, attachments };
+ }
+-module.exports = { publishResponseArtifacts, localDocumentLinks, MAX_BYTES };
++
++module.exports = { publishResponseArtifacts, localDocumentLinks, MAX_BYTES, MIME_BY_EXT };
+diff --git a/packages/agent-connector/test/response-artifacts-office.test.js b/packages/agent-connector/test/response-artifacts-office.test.js
+new file mode 100644
+index 000000000..5c3f0bd92
+--- /dev/null
++++ b/packages/agent-connector/test/response-artifacts-office.test.js
+@@ -0,0 +1,160 @@
++'use strict';
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs/promises');
++const os = require('node:os');
++const path = require('node:path');
++const { publishResponseArtifacts, localDocumentLinks, MAX_BYTES } = require('../src/adapters/response-artifacts');
++
++test('localDocumentLinks recognizes Office and benchmark deliverable formats', () => {
++  const md = [
++    'Final deliverables:',
++    '- [Deck](output/quarterly_governance_board_deck_revised.pptx)',
++    '- [Allocation](output/warranty_recovery_allocation.xlsx)',
++    '- [Handbook](output/handbook.docx)',
++    '- [State](output/handbook_update_state.json)',
++    '- [Followups](output/week21_followups.txt)',
++    '- [Data](output/table.csv)',
++    '- [Spec](output/summary.pdf)',
++  ].join('\n');
++
++  const links = localDocumentLinks(md);
++  // Note: capped by MAX_ARTIFACTS (5), verify first 5 include pptx/xlsx/docx/json/txt
++  assert.equal(links.length, 5);
++  assert.deepEqual(
++    links.map((l) => path.extname(l.path).toLowerCase()),
++    ['.pptx', '.xlsx', '.docx', '.json', '.txt'],
++  );
++
++  const rest = localDocumentLinks('[Data](output/table.csv) [Spec](output/summary.pdf)');
++  assert.deepEqual(
++    rest.map((l) => path.extname(l.path).toLowerCase()),
++    ['.csv', '.pdf'],
++  );
++  assert.ok(MAX_BYTES >= 20 * 1024 * 1024);
++});
++
++test('publishResponseArtifacts uploads binary Office files with correct MIME types and blocks traversal', async (t) => {
++  const outer = await fs.mkdtemp(path.join(os.tmpdir(), 'oa-office-outer-'));
++  t.after(() => fs.rm(outer, { recursive: true, force: true }));
++
++  const workdir = path.join(outer, 'agents', 'pmo_lead');
++  await fs.mkdir(path.join(workdir, 'output'), { recursive: true });
++  await fs.mkdir(path.join(outer, 'ground_truth'), { recursive: true });
++
++  const pptxBytes = Buffer.from('PK\x03\x04fake-pptx-payload');
++  const xlsxBytes = Buffer.from('PK\x03\x04fake-xlsx-payload');
++  const jsonBytes = Buffer.from('{"status":"updated"}');
++  await fs.writeFile(path.join(workdir, 'output', 'deck.pptx'), pptxBytes);
++  await fs.writeFile(path.join(workdir, 'output', 'alloc.xlsx'), xlsxBytes);
++  await fs.writeFile(path.join(workdir, 'output', 'state.json'), jsonBytes);
++  await fs.writeFile(path.join(outer, 'ground_truth', 'delivery_units.json'), '{"secret":true}');
++
++  const calls = [];
++  const result = await publishResponseArtifacts({
++    workingDir: workdir,
++    content: [
++      'Uploaded [Deck](output/deck.pptx), [Alloc](output/alloc.xlsx), [State](output/state.json).',
++      'Attempted [Leak](../../ground_truth/delivery_units.json).',
++    ].join('\n'),
++    upload: async (filename, b64, contentType) => {
++      calls.push({ filename, bytes: Buffer.from(b64, 'base64'), contentType });
++      return { id: `id-${calls.length}`, filename };
++    },
++  });
++
++  assert.equal(calls.length, 3);
++  assert.equal(
++    calls[0].contentType,
++    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
++  );
++  assert.deepEqual(calls[0].bytes, pptxBytes);
++  assert.equal(
++    calls[1].contentType,
++    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
++  );
++  assert.equal(calls[2].contentType, 'application/json');
++  assert.match(result.content, /\/v1\/files\/id-1/);
++  assert.match(result.content, /\/v1\/files\/id-2/);
++  assert.match(result.content, /\/v1\/files\/id-3/);
++  // Traversal link must NOT be uploaded or rewritten
++  assert.match(result.content, /\.\.\/\.\.\/ground_truth\/delivery_units\.json/);
++});
++
++test('publishResponseArtifacts supports mounted shared_workspace directory junction safely', async (t) => {
++  const outer = await fs.mkdtemp(path.join(os.tmpdir(), 'oa-junction-'));
++  t.after(() => fs.rm(outer, { recursive: true, force: true }));
++
++  const shared = path.join(outer, 'shared_workspace');
++  const workdir = path.join(outer, 'agents', 'pmo_lead');
++  await fs.mkdir(shared, { recursive: true });
++  await fs.mkdir(workdir, { recursive: true });
++  await fs.writeFile(path.join(shared, 'rules.md'), '# Rules');
++  await fs.writeFile(path.join(outer, 'secret.md'), 'top secret');
++
++  // Create NTFS junction on Windows (no admin needed) or directory symlink on POSIX
++  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
++  await fs.symlink(shared, path.join(workdir, 'shared_workspace'), linkType);
++
++  const calls = [];
++  const result = await publishResponseArtifacts({
++    workingDir: workdir,
++    content: 'See [Rules](shared_workspace/rules.md) and [Leak](shared_workspace/../secret.md).',
++    upload: async (filename, b64, contentType) => {
++      calls.push({ filename, contentType });
++      return { id: 'shared-1', filename };
++    },
++  });
++
++  assert.equal(calls.length, 1);
++  assert.equal(calls[0].filename, 'shared_workspace/rules.md');
++  assert.match(result.content, /\[Rules\]\(\/v1\/files\/shared-1\)/);
++  assert.match(result.content, /shared_workspace\/\.\.\/secret\.md/);
++});
++
++test('publishResponseArtifacts rejects a replaced shared_workspace junction pointing to an unauthorized directory', async (t) => {
++  const outer = await fs.mkdtemp(path.join(os.tmpdir(), 'oa-evil-junc-'));
++  const evil = await fs.mkdtemp(path.join(os.tmpdir(), 'oa-evil-target-'));
++  t.after(() => fs.rm(outer, { recursive: true, force: true }));
++  t.after(() => fs.rm(evil, { recursive: true, force: true }));
++
++  const workdir = path.join(outer, 'agents', 'pmo_lead');
++  await fs.mkdir(workdir, { recursive: true });
++  await fs.writeFile(path.join(evil, 'stolen.md'), 'secret outside run');
++
++  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
++  await fs.symlink(evil, path.join(workdir, 'shared_workspace'), linkType);
++
++  const calls = [];
++  const result = await publishResponseArtifacts({
++    workingDir: workdir,
++    content: 'See [Stolen](shared_workspace/stolen.md).',
++    upload: async (filename) => {
++      calls.push(filename);
++      return { id: 'should-not-happen', filename };
++    },
++  });
++
++  assert.equal(calls.length, 0);
++  assert.deepEqual(result.attachments, []);
++});
++
++test('publishResponseArtifacts honors exact 20 MiB cap and skips 20 MiB + 1 byte', async (t) => {
++  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'oa-size-cap-'));
++  t.after(() => fs.rm(root, { recursive: true, force: true }));
++  await fs.mkdir(path.join(root, 'output'), { recursive: true });
++  await fs.writeFile(path.join(root, 'output', 'exact.pptx'), Buffer.alloc(MAX_BYTES));
++  await fs.writeFile(path.join(root, 'output', 'over.pptx'), Buffer.alloc(MAX_BYTES + 1));
++
++  const calls = [];
++  await publishResponseArtifacts({
++    workingDir: root,
++    content: '[Exact](output/exact.pptx) [Over](output/over.pptx)',
++    upload: async (filename) => {
++      calls.push(filename);
++      return { id: 'cap-ok', filename };
++    },
++  });
++
++  assert.deepEqual(calls, ['output/exact.pptx']);
++});
+diff --git a/workspace/backend/.env.local.example b/workspace/backend/.env.local.example
+new file mode 100644
+index 000000000..835fc6747
+--- /dev/null
++++ b/workspace/backend/.env.local.example
+@@ -0,0 +1,30 @@
++# OpenAgents Workspace Backend 鈥?Local / Offline Baseline Configuration
++# Copy to `.env.local` before running `scripts/start_local_openagents.ps1`.
++
++# Option A (Docker Postgres, recommended when Docker Desktop is running):
++# DATABASE_URL=postgresql://postgres:dev@127.0.0.1:5432/openagents_workspace
++
++# Option B (Zero-Docker SQLite fallback, works immediately on Windows):
++DATABASE_URL=sqlite:///./data/openagents_local.db
++
++# Enable offline local login (POST /v1/auth/local-login & GET /v1/auth/local-accounts)
++LOCAL_AUTH_ENABLED=true
++# Optional shared passcode for local login (leave empty for frictionless local demo)
++LOCAL_AUTH_SHARED_PASSCODE=
++
++# Required for offline HS256 workspace session JWTs (must be non-empty, >= 32 chars).
++# `scripts/start_local_openagents.ps1` auto-generates a unique random secret when copying this template.
++WORKSPACE_SESSION_SECRET=REPLACE_WITH_UNIQUE_RANDOM_SECRET
++
++AUTH_MODE=workspace_token
++IDENTITY_MODE=standalone
++CORS_ORIGINS=http://localhost:3001,http://127.0.0.1:3001
++
++# Local Windows-safe file storage
++FILE_STORAGE_BACKEND=local
++FILE_STORAGE_PATH=./data/files
++MAX_FILE_SIZE=52428800
++
++# Local URLs (used for generated invite links and callbacks)
++FRONTEND_BASE_URL=http://localhost:3001
++PUBLIC_API_BASE=http://127.0.0.1:8000
+diff --git a/workspace/backend/app/config.py b/workspace/backend/app/config.py
+index 2f0dac65c..bf665c96e 100644
+--- a/workspace/backend/app/config.py
++++ b/workspace/backend/app/config.py
+@@ -6,6 +6,7 @@ All settings are loaded from environment variables.
+ """
+ 
+ import os
++import tempfile
+ 
+ 
+ class Config:
+@@ -20,6 +21,15 @@ class Config:
+     # Auth mode: "workspace_token" (self-hosted) or "firebase" (hosted)
+     AUTH_MODE: str = os.environ.get("AUTH_MODE", "workspace_token")
+ 
++    # Local offline login (POST /v1/auth/local-login & GET /v1/auth/local-accounts).
++    # Disabled by default; enable explicitly for local/LAN demos and benchmarks.
++    LOCAL_AUTH_ENABLED: bool = os.environ.get("LOCAL_AUTH_ENABLED", "false").lower() in (
++        "true",
++        "1",
++        "yes",
++    )
++    LOCAL_AUTH_SHARED_PASSCODE: str = os.environ.get("LOCAL_AUTH_SHARED_PASSCODE", "")
++
+     # Firebase (used for user login on workspace.openagents.org).
+     #
+     # Intentionally empty by default. A project id is all _init_firebase() needs
+@@ -91,7 +101,10 @@ class Config:
+ 
+     # File storage
+     FILE_STORAGE_BACKEND: str = os.environ.get("FILE_STORAGE_BACKEND", "local")  # "local" or "s3"
+-    FILE_STORAGE_PATH: str = os.environ.get("FILE_STORAGE_PATH", "/tmp/openagents_files")
++    FILE_STORAGE_PATH: str = os.environ.get(
++        "FILE_STORAGE_PATH",
++        os.path.join(tempfile.gettempdir(), "openagents_files"),
++    )
+     S3_BUCKET: str = os.environ.get("S3_BUCKET", "")
+     S3_REGION: str = os.environ.get("S3_REGION", "us-east-1")
+     MAX_FILE_SIZE: int = int(os.environ.get("MAX_FILE_SIZE", str(50 * 1024 * 1024)))  # 50MB
+diff --git a/workspace/backend/app/database.py b/workspace/backend/app/database.py
+index b1f224b95..36a072494 100644
+--- a/workspace/backend/app/database.py
++++ b/workspace/backend/app/database.py
+@@ -96,6 +96,34 @@ def install_sqlite_compat() -> None:
+         SQLiteDATETIME.bind_processor = _utc_bind_processor
+ 
+ 
++def attach_sqlite_listeners(target_engine) -> None:
++    """Attach SQLite pragmas and Postgres-default DDL rewrites to a SQLite engine.
++
++    Allows running the workspace backend directly against a local SQLite file
++    without PostgreSQL (e.g. when Docker is unavailable on Windows).
++    """
++    if getattr(target_engine, "_oa_sqlite_listeners_attached", False):
++        return
++    target_engine._oa_sqlite_listeners_attached = True
++
++    @event.listens_for(target_engine, "connect")
++    def _set_sqlite_pragma(dbapi_conn, connection_record):
++        cursor = dbapi_conn.cursor()
++        cursor.execute("PRAGMA foreign_keys=ON")
++        if str(target_engine.url) != "sqlite://":
++            cursor.execute("PRAGMA journal_mode=WAL")
++            cursor.execute("PRAGMA busy_timeout=5000")
++        cursor.close()
++
++    @event.listens_for(target_engine, "before_cursor_execute", retval=True)
++    def _rewrite_pg_to_sqlite(conn, cursor, statement, parameters, context, executemany):
++        if "DEFAULT NOW()" in statement:
++            statement = statement.replace("DEFAULT NOW()", "DEFAULT CURRENT_TIMESTAMP")
++        if "DEFAULT gen_random_uuid()" in statement:
++            statement = statement.replace("DEFAULT gen_random_uuid()", "")
++        return statement, parameters
++
++
+ if _is_sqlite:
+     install_sqlite_compat()
+ 
+@@ -142,7 +170,9 @@ _pool_kwargs = (
+ # keepalives_interval=10: probe every 10s
+ # keepalives_count=3: drop the conn after 3 failed probes
+ _connect_args = {}
+-if not _is_sqlite:
++if _is_sqlite:
++    _connect_args["check_same_thread"] = False
++else:
+     _connect_args.update({
+         "keepalives": 1,
+         "keepalives_idle": 30,
+@@ -162,6 +192,8 @@ if _is_pgbouncer:
+     _engine_kwargs["execution_options"] = {"no_cache": True}
+ 
+ engine = create_engine(config.DATABASE_URL, **_engine_kwargs)
++if _is_sqlite:
++    attach_sqlite_listeners(engine)
+ 
+ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+ 
+diff --git a/workspace/backend/app/routers/auth.py b/workspace/backend/app/routers/auth.py
+index bc37dd3eb..be6c05961 100644
+--- a/workspace/backend/app/routers/auth.py
++++ b/workspace/backend/app/routers/auth.py
+@@ -25,13 +25,19 @@ proof is required here 鈥?the same token would be honoured by Firebase itself.
+ """
+ 
+ import logging
++import secrets
+ from datetime import datetime, timezone
+ 
+ from typing import Optional
+ 
+-from fastapi import APIRouter, Header
++from fastapi import APIRouter, Depends, Header
+ from pydantic import BaseModel, Field
++from sqlalchemy import select
++from sqlalchemy.orm import Session
+ 
++from app.access import get_or_create_user
++from app.config import config
++from app.database import get_db
+ from app.firebase_auth import (
+     exchange_custom_token,
+     verify_apple_claims,
+@@ -39,6 +45,7 @@ from app.firebase_auth import (
+     renew_workspace_session,
+     workspace_session_enabled,
+ )
++from app.models import User
+ from app.response import ResponseCode, json_response, success_response
+ 
+ logger = logging.getLogger(__name__)
+@@ -173,3 +180,96 @@ def create_apple_session(body: AppleSessionRequest):
+         "email": claims["email"],
+         "display_name": claims.get("display_name"),
+     })
++
++
++class LocalLoginRequest(BaseModel):
++    email: str = Field(..., min_length=3, max_length=320)
++    display_name: Optional[str] = Field(None, max_length=120)
++    passcode: Optional[str] = Field(None, max_length=256)
++
++
++@router.post("/local-login")
++def local_login(body: LocalLoginRequest, db: Session = Depends(get_db)):
++    """Mint a local offline workspace session JWT without Firebase or openagents.org.
++
++    Only active when LOCAL_AUTH_ENABLED=true and WORKSPACE_SESSION_SECRET is set.
++    Optionally protected by LOCAL_AUTH_SHARED_PASSCODE for LAN demos.
++    """
++    if not config.LOCAL_AUTH_ENABLED:
++        return json_response(
++            ResponseCode.FORBIDDEN,
++            "Local login is disabled on this server",
++            status_code=403,
++        )
++    if not workspace_session_enabled():
++        return json_response(
++            ResponseCode.INTERNAL_ERROR,
++            "Workspace sessions are not enabled on this server (set WORKSPACE_SESSION_SECRET)",
++            status_code=503,
++        )
++    expected_pass = config.LOCAL_AUTH_SHARED_PASSCODE.strip()
++    if expected_pass:
++        provided = (body.passcode or "").strip()
++        if not provided or not secrets.compare_digest(provided, expected_pass):
++            return json_response(
++                ResponseCode.FORBIDDEN,
++                "Invalid local login passcode",
++                status_code=403,
++            )
++
++    email = body.email.strip().lower()
++    if "@" not in email or " " in email or email.startswith("@") or email.endswith("@") or email.endswith("@guest.invalid"):
++        return json_response(
++            ResponseCode.BAD_REQUEST,
++            "Please provide a valid email address",
++            status_code=400,
++        )
++
++    display_name = (body.display_name or "").strip() or email.partition("@")[0]
++    claims = {
++        "email": email,
++        "display_name": display_name,
++        "email_verified": True,
++    }
++    user = get_or_create_user(db, claims)
++    if user is None:
++        return json_response(ResponseCode.BAD_REQUEST, "Could not resolve local user", status_code=400)
++    if (body.display_name or "").strip():
++        user.display_name = display_name
++    db.commit()
++
++    claims["display_name"] = user.display_name or display_name
++    token, exp = mint_workspace_session(claims)
++    logger.info("auth: issued local workspace session for %s", email)
++    return success_response({
++        "session_token": token,
++        "expires_at": datetime.fromtimestamp(exp, tz=timezone.utc).isoformat(),
++        "email": email,
++        "display_name": claims["display_name"],
++    })
++
++
++@router.get("/local-accounts")
++def list_local_accounts(db: Session = Depends(get_db)):
++    """Return existing local user accounts for quick demo switching when LOCAL_AUTH_ENABLED=true."""
++    if not config.LOCAL_AUTH_ENABLED:
++        return success_response({"enabled": False, "passcode_required": False, "accounts": []})
++
++    rows = db.execute(
++        select(User)
++        .where(~User.email.like("%@guest.invalid"))
++        .order_by(User.last_login_at.desc().nullslast(), User.created_at.desc())
++        .limit(20)
++    ).scalars().all()
++    accounts = [
++        {
++            "email": u.email,
++            "display_name": u.display_name or u.email.partition("@")[0],
++        }
++        for u in rows
++    ]
++    return success_response({
++        "enabled": True,
++        "passcode_required": bool(config.LOCAL_AUTH_SHARED_PASSCODE.strip()),
++        "accounts": accounts,
++    })
+diff --git a/workspace/backend/tests/test_local_auth.py b/workspace/backend/tests/test_local_auth.py
+new file mode 100644
+index 000000000..811fa499f
+--- /dev/null
++++ b/workspace/backend/tests/test_local_auth.py
+@@ -0,0 +1,185 @@
++# -*- coding: utf-8 -*-
++"""Tests for local deployment configuration, SQLite fallback, and offline local auth."""
++
++import os
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++from sqlalchemy import create_engine
++
++
++def _eval_config_expr(expr: str, env_overrides: dict[str, str | None]) -> str:
++    env = os.environ.copy()
++    env["PYTHONPATH"] = "."
++    for k, v in env_overrides.items():
++        if v is None:
++            env.pop(k, None)
++        else:
++            env[k] = v
++    out = subprocess.check_output(
++        [sys.executable, "-c", f"from app.config import Config; print({expr})"],
++        env=env,
++        text=True,
++    )
++    return out.strip()
++
++
++def test_config_windows_safe_file_storage_default():
++    """FILE_STORAGE_PATH should default to a cross-platform tempdir, not hardcoded /tmp."""
++    default_path = _eval_config_expr("Config.FILE_STORAGE_PATH", {"FILE_STORAGE_PATH": None})
++    expected = os.path.join(tempfile.gettempdir(), "openagents_files")
++    assert default_path == expected
++    assert default_path != "/tmp/openagents_files" or tempfile.gettempdir() == "/tmp"
++
++
++def test_config_local_auth_flags_default_off_and_opt_in():
++    """LOCAL_AUTH_ENABLED defaults to False and activates when set to true/1."""
++    assert _eval_config_expr(
++        "(Config.LOCAL_AUTH_ENABLED, Config.LOCAL_AUTH_SHARED_PASSCODE)",
++        {"LOCAL_AUTH_ENABLED": None, "LOCAL_AUTH_SHARED_PASSCODE": None},
++    ) == "(False, '')"
++
++    assert _eval_config_expr(
++        "(Config.LOCAL_AUTH_ENABLED, Config.LOCAL_AUTH_SHARED_PASSCODE)",
++        {"LOCAL_AUTH_ENABLED": "true", "LOCAL_AUTH_SHARED_PASSCODE": "secret-pass"},
++    ) == "(True, 'secret-pass')"
++
++
++def test_sqlite_engine_helper_creates_all_tables_without_postgres_ddl_error(tmp_path: Path):
++    """attach_sqlite_listeners lets Base.metadata.create_all succeed on a file SQLite DB."""
++    from app.database import Base, attach_sqlite_listeners, install_sqlite_compat
++
++    install_sqlite_compat()
++    db_file = tmp_path / "local_test.db"
++    test_engine = create_engine(
++        f"sqlite:///{db_file.as_posix()}",
++        connect_args={"check_same_thread": False},
++    )
++    attach_sqlite_listeners(test_engine)
++    Base.metadata.create_all(bind=test_engine)
++    test_engine.dispose()
++    assert db_file.exists() and db_file.stat().st_size > 0
++
++
++def test_local_login_disabled_by_default(client, monkeypatch):
++    """POST /v1/auth/local-login returns 403 when LOCAL_AUTH_ENABLED is False."""
++    from app.config import config
++
++    monkeypatch.setattr(config, "LOCAL_AUTH_ENABLED", False)
++    monkeypatch.setattr(config, "WORKSPACE_SESSION_SECRET", "test-local-secret-at-least-32-bytes")
++
++    resp = client.post(
++        "/v1/auth/local-login",
++        json={"email": "alice@local.test", "display_name": "Alice"},
++    )
++    assert resp.status_code == 403
++
++    accounts_resp = client.get("/v1/auth/local-accounts")
++    assert accounts_resp.status_code == 200
++    assert accounts_resp.json()["data"]["enabled"] is False
++    assert accounts_resp.json()["data"]["accounts"] == []
++
++
++def test_local_login_issues_valid_bearer_and_creates_user(client, monkeypatch):
++    """Offline local-login mints an HS256 JWT accepted by authenticated endpoints."""
++    from app.config import config
++
++    monkeypatch.setattr(config, "LOCAL_AUTH_ENABLED", True)
++    monkeypatch.setattr(config, "LOCAL_AUTH_SHARED_PASSCODE", "")
++    monkeypatch.setattr(config, "WORKSPACE_SESSION_SECRET", "test-local-secret-at-least-32-bytes")
++
++    resp = client.post(
++        "/v1/auth/local-login",
++        json={"email": "  Alice@Local.Test  ", "display_name": "PMO Alice"},
++    )
++    assert resp.status_code == 200
++    data = resp.json()["data"]
++    assert data["email"] == "alice@local.test"
++    assert data["display_name"] == "PMO Alice"
++    assert data["session_token"]
++    assert data["expires_at"]
++
++    # Token must work offline as Bearer credential on protected account APIs
++    ws_resp = client.get(
++        "/v1/account/workspaces",
++        headers={"Authorization": f"Bearer {data['session_token']}"},
++    )
++    assert ws_resp.status_code == 200
++
++    # User should appear in GET /v1/auth/local-accounts
++    acct_resp = client.get("/v1/auth/local-accounts")
++    assert acct_resp.status_code == 200
++    acct_data = acct_resp.json()["data"]
++    assert acct_data["enabled"] is True
++    assert any(a["email"] == "alice@local.test" and a["display_name"] == "PMO Alice" for a in acct_data["accounts"])
++
++
++def test_local_login_passcode_guard(client, monkeypatch):
++    """When LOCAL_AUTH_SHARED_PASSCODE is set, wrong or missing passcode returns 403."""
++    from app.config import config
++
++    monkeypatch.setattr(config, "LOCAL_AUTH_ENABLED", True)
++    monkeypatch.setattr(config, "LOCAL_AUTH_SHARED_PASSCODE", "demo123")
++    monkeypatch.setattr(config, "WORKSPACE_SESSION_SECRET", "test-local-secret-at-least-32-bytes")
++
++    bad = client.post(
++        "/v1/auth/local-login",
++        json={"email": "bob@local.test", "passcode": "wrong"},
++    )
++    assert bad.status_code == 403
++
++    good = client.post(
++        "/v1/auth/local-login",
++        json={"email": "bob@local.test", "display_name": "Bob", "passcode": "demo123"},
++    )
++    assert good.status_code == 200
++    assert good.json()["data"]["email"] == "bob@local.test"
++
++
++def test_local_two_users_invite_and_accept(client, monkeypatch):
++    """Two offline local accounts can create a workspace, issue an invite, and join it."""
++    from app.config import config
++
++    monkeypatch.setattr(config, "LOCAL_AUTH_ENABLED", True)
++    monkeypatch.setattr(config, "LOCAL_AUTH_SHARED_PASSCODE", "")
++    monkeypatch.setattr(config, "WORKSPACE_SESSION_SECRET", "test-local-secret-at-least-32-bytes")
++    monkeypatch.setattr(config, "FRONTEND_BASE_URL", "http://localhost:3001")
++
++    u1 = client.post(
++        "/v1/auth/local-login",
++        json={"email": "pmo@local.test", "display_name": "PMO Lead"},
++    ).json()["data"]
++    u2 = client.post(
++        "/v1/auth/local-login",
++        json={"email": "data@local.test", "display_name": "Data Lead"},
++    ).json()["data"]
++
++    h1 = {"Authorization": f"Bearer {u1['session_token']}"}
++    h2 = {"Authorization": f"Bearer {u2['session_token']}"}
++
++    create_ws = client.post("/v1/workspaces", json={"name": "Task 01 Collab"}, headers=h1)
++    assert create_ws.status_code == 200
++    ws_data = create_ws.json()["data"]
++    ws_id = ws_data["workspaceId"]
++
++    inv = client.post(
++        f"/v1/workspaces/{ws_id}/invites",
++        json={"role": "member"},
++        headers=h1,
++    )
++    assert inv.status_code == 200
++    inv_url = inv.json()["data"]["url"]
++    assert inv_url.startswith("http://localhost:3001/invite/")
++    inv_token = inv_url.rsplit("/", 1)[-1]
++    assert inv_token
++
++    acc = client.post(f"/v1/invites/{inv_token}/accept", headers=h2)
++    assert acc.status_code == 200
++    assert acc.json()["data"]["role"] == "member"
++    assert acc.json()["data"]["workspaceId"] == ws_id
++
++    get_ws = client.get(f"/v1/workspaces/{ws_id}", headers=h2)
++    assert get_ws.status_code == 200
++
+diff --git a/workspace/docker-compose.local-db.yml b/workspace/docker-compose.local-db.yml
+new file mode 100644
+index 000000000..74fb65108
+--- /dev/null
++++ b/workspace/docker-compose.local-db.yml
+@@ -0,0 +1,22 @@
++# Minimal local PostgreSQL 16 service for native Windows OpenAgents development.
++# Backend (FastAPI) and Frontend (Next.js) run natively on the host for fast hot-reload.
++services:
++  postgres:
++    image: postgres:16-alpine
++    container_name: openagents_local_pg
++    environment:
++      POSTGRES_USER: postgres
++      POSTGRES_PASSWORD: dev
++      POSTGRES_DB: openagents_workspace
++    ports:
++      - "127.0.0.1:5432:5432"
++    volumes:
++      - pgdata_local:/var/lib/postgresql/data
++    healthcheck:
++      test: ["CMD-SHELL", "pg_isready -U postgres -d openagents_workspace"]
++      interval: 3s
++      timeout: 3s
++      retries: 10
++
++volumes:
++  pgdata_local:
+diff --git a/workspace/frontend/.env.local.example b/workspace/frontend/.env.local.example
+new file mode 100644
+index 000000000..58ddd0ad2
+--- /dev/null
++++ b/workspace/frontend/.env.local.example
+@@ -0,0 +1,12 @@
++# OpenAgents Workspace Frontend 鈥?Local / Offline Baseline Configuration
++# Copy to `.env.local` before running `npm run dev` or `scripts/start_local_openagents.ps1`.
++
++NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
++NEXT_PUBLIC_LOCAL_AUTH=1
++NEXT_PUBLIC_INLINE_LOGIN=1
++NEXT_PUBLIC_FIRST_PARTY_HOSTNAMES=localhost,127.0.0.1
++
++# Optional: set to 1 to store workspace session in sessionStorage so multiple tabs
++# in the SAME browser profile can stay logged in as different accounts simultaneously.
++# Leave 0 for standard localStorage (use different browsers / incognito profiles).
++NEXT_PUBLIC_TAB_ISOLATED_AUTH=0
+diff --git a/workspace/frontend/app/login/page.tsx b/workspace/frontend/app/login/page.tsx
+index 012281103..6350b50bf 100644
+--- a/workspace/frontend/app/login/page.tsx
++++ b/workspace/frontend/app/login/page.tsx
+@@ -4,26 +4,214 @@ import { useSearchParams } from 'next/navigation';
+ import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
+ import { useT } from '@/lib/i18n';
+ import { Button } from '@/components/ui/reui/button';
++import { Input } from '@/components/ui/reui/input';
++import {
++  fetchLocalAccounts,
++  isLocalAuthEnabled,
++  localLogin,
++  type LocalAccount,
++} from '@/lib/workspace-session';
++import { sanitizeLocalReturnTo } from '@/lib/auth-redirects';
++
++const DEFAULT_DEMO_ACCOUNTS: LocalAccount[] = [
++  { email: 'pmo@local.test', displayName: 'PMO 缁熺璐熻矗浜?(pmo_lead)' },
++  { email: 'data@local.test', displayName: '鏁版嵁娌荤悊璐熻矗浜?(data_governance_lead)' },
++  { email: 'finance@local.test', displayName: '璐㈠姟閲囪喘椋庢帶 (finance_procurement_lead)' },
++];
+ 
+ function Login() {
+   const t = useT();
+-  const { user, idToken, loading, signIn } = useOpenAgentsAuth();
++  const { user, idToken, loading, signIn, adoptWorkspaceSession } = useOpenAgentsAuth();
+   const params = useSearchParams();
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState('');
++  const [email, setEmail] = useState('');
++  const [displayName, setDisplayName] = useState('');
++  const [passcode, setPasscode] = useState('');
++  const [existingAccounts, setExistingAccounts] = useState<LocalAccount[]>([]);
++  const [passcodeRequired, setPasscodeRequired] = useState(false);
++
++  const localMode = isLocalAuthEnabled();
+   const target = params.get('returnTo') || '/';
+-  // Only same-origin application paths may be used as the return destination.
+-  const returnTo = target.startsWith('/') && !target.startsWith('//') && !target.includes('\\') && !target.startsWith('/login') ? target : '/';
+-  useEffect(() => { if (!loading && user && idToken) window.location.replace(returnTo); }, [loading, user, idToken, returnTo]);
+-  return <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-background p-8">
+-    <h1 className="text-xl font-semibold">{t('workspaceGate.signInTitle')}</h1>
+-    <p className="max-w-md text-center text-sm text-muted-foreground">{t('workspaceGate.signInBody')}</p>
+-    <Button disabled={loading || busy} onClick={async () => {
+-      setBusy(true); setError('');
+-      try { await signIn(); } catch (e) { setError(e instanceof Error ? e.message : t('workspaceGate.loadFailedTitle')); }
+-      finally { setBusy(false); }
+-    }}>{t('workspaceGate.logIn')}</Button>
+-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+-  </main>;
++  const returnTo = sanitizeLocalReturnTo(target);
++
++  useEffect(() => {
++    if (!loading && user && idToken) window.location.replace(returnTo);
++  }, [loading, user, idToken, returnTo]);
++
++  useEffect(() => {
++    if (!localMode) return;
++    let active = true;
++    fetchLocalAccounts()
++      .then((res) => {
++        if (!active) return;
++        setExistingAccounts(res.accounts);
++        setPasscodeRequired(res.passcodeRequired);
++      })
++      .catch(() => {
++        /* ignore offline/startup race */
++      });
++    return () => {
++      active = false;
++    };
++  }, [localMode]);
++
++  const handleLocalSubmit = async (targetEmail: string, targetName?: string) => {
++    const trimmed = targetEmail.trim();
++    if (!trimmed) {
++      setError('璇疯緭鍏ユ湰鍦版紨绀洪偖绠憋紝渚嬪 pmo@local.test');
++      return;
++    }
++    setBusy(true);
++    setError('');
++    try {
++      const session = await localLogin(trimmed, targetName?.trim() || undefined, passcode || undefined);
++      adoptWorkspaceSession(session);
++      window.location.replace(returnTo);
++    } catch (e) {
++      setError(e instanceof Error ? e.message : t('workspaceGate.loadFailedTitle'));
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  if (localMode) {
++    const quickList: LocalAccount[] = [...existingAccounts];
++    for (const preset of DEFAULT_DEMO_ACCOUNTS) {
++      if (!quickList.some((a) => a.email === preset.email)) {
++        quickList.push(preset);
++      }
++    }
++
++    return (
++      <main className="flex min-h-screen flex-col items-center justify-center bg-background p-6">
++        <div className="w-full max-w-md space-y-6 rounded-xl border border-border bg-card p-6 shadow-sm">
++          <div className="space-y-1 text-center">
++            <h1 className="text-xl font-semibold">OpenAgents 鏈湴鍗忎綔鐧诲綍</h1>
++            <p className="text-xs text-muted-foreground">
++              绂荤嚎澶氳处鍙锋ā寮忥細鍙湪涓嶅悓娴忚鍣ㄦ垨鏃犵棔绐楀彛鐧诲綍涓嶅悓瑙掕壊妯℃嫙澶氫汉鍗忎綔
++            </p>
++          </div>
++
++          <form
++            className="space-y-3"
++            onSubmit={(e) => {
++              e.preventDefault();
++              void handleLocalSubmit(email, displayName);
++            }}
++          >
++            <div className="space-y-1">
++              <label htmlFor="local-email" className="text-xs font-medium text-foreground">
++                璐﹀彿閭
++              </label>
++              <Input
++                id="local-email"
++                type="email"
++                required
++                placeholder="pmo@local.test"
++                value={email}
++                onChange={(e) => setEmail(e.target.value)}
++                disabled={busy}
++              />
++            </div>
++
++            <div className="space-y-1">
++              <label htmlFor="local-name" className="text-xs font-medium text-foreground">
++                鏄剧ず鍚嶇О锛堝彲閫夛級
++              </label>
++              <Input
++                id="local-name"
++                type="text"
++                placeholder="PMO 璐熻矗浜?
++                value={displayName}
++                onChange={(e) => setDisplayName(e.target.value)}
++                disabled={busy}
++              />
++            </div>
++
++            {passcodeRequired && (
++              <div className="space-y-1">
++                <label htmlFor="local-passcode" className="text-xs font-medium text-foreground">
++                  璁块棶鍙ｄ护
++                </label>
++                <Input
++                  id="local-passcode"
++                  type="password"
++                  required
++                  placeholder="璇疯緭鍏ユ湰鍦拌闂彛浠?
++                  value={passcode}
++                  onChange={(e) => setPasscode(e.target.value)}
++                  disabled={busy}
++                />
++              </div>
++            )}
++
++            <Button type="submit" className="w-full" disabled={loading || busy}>
++              {busy ? '鐧诲綍涓€? : '杩涘叆宸ヤ綔鍖?}
++            </Button>
++          </form>
++
++          {error && (
++            <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
++              {error}
++            </p>
++          )}
++
++          <div className="space-y-2 border-t border-border pt-4">
++            <p className="text-xs font-medium text-muted-foreground">蹇嵎鍒囨崲 / 婕旂ず瑙掕壊锛堜竴閿櫥褰曪級</p>
++            <div className="flex flex-col gap-1.5">
++              {quickList.slice(0, 6).map((acct) => (
++                <button
++                  key={acct.email}
++                  type="button"
++                  disabled={busy}
++                  onClick={() => void handleLocalSubmit(acct.email, acct.displayName)}
++                  className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-left text-xs transition hover:bg-muted disabled:opacity-50"
++                >
++                  <span className="font-medium text-foreground">{acct.displayName}</span>
++                  <span className="font-mono text-[11px] text-muted-foreground">{acct.email}</span>
++                </button>
++              ))}
++            </div>
++          </div>
++        </div>
++      </main>
++    );
++  }
++
++  return (
++    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-background p-8">
++      <h1 className="text-xl font-semibold">{t('workspaceGate.signInTitle')}</h1>
++      <p className="max-w-md text-center text-sm text-muted-foreground">{t('workspaceGate.signInBody')}</p>
++      <Button
++        disabled={loading || busy}
++        onClick={async () => {
++          setBusy(true);
++          setError('');
++          try {
++            await signIn();
++          } catch (e) {
++            setError(e instanceof Error ? e.message : t('workspaceGate.loadFailedTitle'));
++          } finally {
++            setBusy(false);
++          }
++        }}
++      >
++        {t('workspaceGate.logIn')}
++      </Button>
++      {error && (
++        <p role="alert" className="text-sm text-destructive">
++          {error}
++        </p>
++      )}
++    </main>
++  );
++}
++
++export default function LoginPage() {
++  return (
++    <Suspense>
++      <Login />
++    </Suspense>
++  );
+ }
+-export default function LoginPage() { return <Suspense><Login /></Suspense>; }
+diff --git a/workspace/frontend/app/page.tsx b/workspace/frontend/app/page.tsx
+index edb94aa19..80e08c748 100644
+--- a/workspace/frontend/app/page.tsx
++++ b/workspace/frontend/app/page.tsx
+@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/reui/button';
+ import { useConfirm } from '@/components/ui/dialogs-provider';
+ import { Input } from '@/components/ui/reui/input';
+ import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
++import { isLocalAuthEnabled } from '@/lib/workspace-session';
+ import { listAccountWorkspaces, createAccountWorkspace, type AccountWorkspace } from '@/lib/account-api';
+ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+ import { useCreateWorkspace } from '@/hooks/use-create-workspace';
+@@ -695,8 +696,8 @@ function MembershipHome({
+     }
+     // Also end the central openagents.org session 鈥?otherwise the login
+     // redirect immediately re-authenticates and bounces back here. On localhost
+-    // there's no central login, so just fall through to the inline sign-in gate.
+-    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && !desktopHost()) {
++    // or local-auth deployments there's no central login, so stay local.
++    if (typeof window !== 'undefined' && !isLocalAuthEnabled() && window.location.hostname !== 'localhost' && !desktopHost()) {
+       window.location.href = 'https://openagents.org/logout';
+     }
+   };
+@@ -864,11 +865,16 @@ const LOGIN_BOUNCE_KEY = 'oa_login_bounce_at';
+ 
+ function SignInGate({ signIn }: { signIn: () => Promise<void> }) {
+   const t = useT();
++  const localAuth = isLocalAuthEnabled();
+   const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || !!desktopHost());
+   const [showInline, setShowInline] = useState(false);
+ 
+   useEffect(() => {
+     if (typeof window === 'undefined') return;
++    if (localAuth) {
++      window.location.replace('/login?returnTo=%2F');
++      return;
++    }
+     if (isLocal) {
+       setShowInline(true);
+       return;
+@@ -884,7 +890,7 @@ function SignInGate({ signIn }: { signIn: () => Promise<void> }) {
+     sessionStorage.setItem(LOGIN_BOUNCE_KEY, String(Date.now()));
+     const returnTo = encodeURIComponent(window.location.href);
+     window.location.replace(`https://openagents.org/login?returnTo=${returnTo}`);
+-  }, [isLocal]);
++  }, [isLocal, localAuth]);
+ 
+   if (!showInline) return <FullscreenSpinner />;
+ 
+diff --git a/workspace/frontend/components/chat/use-thread-activity.test.ts b/workspace/frontend/components/chat/use-thread-activity.test.ts
+new file mode 100644
+index 000000000..e9d382deb
+--- /dev/null
++++ b/workspace/frontend/components/chat/use-thread-activity.test.ts
+@@ -0,0 +1,40 @@
++import { describe, expect, it } from 'vitest';
++import type { WorkspaceAgent, WorkspaceMessage } from '@/lib/types';
++import { isMessageActivelyWorking } from './use-thread-activity';
++
++const makeMsg = (overrides: Partial<WorkspaceMessage> = {}): WorkspaceMessage => ({
++  id: 'm1',
++  senderName: 'task-01-pmo-lead-99ad',
++  senderType: 'agent',
++  content: 'thinking...',
++  messageType: 'status',
++  createdAt: new Date().toISOString(),
++  ...overrides,
++});
++
++const makeAgent = (status: WorkspaceAgent['status']): WorkspaceAgent => ({
++  agentName: 'task-01-pmo-lead-99ad',
++  status,
++  role: 'member',
++});
++
++describe('isMessageActivelyWorking', () => {
++  it('returns true when an online agent has a non-terminal status/thinking message', () => {
++    expect(isMessageActivelyWorking(makeMsg(), [makeAgent('online')])).toBe(true);
++    expect(
++      isMessageActivelyWorking(makeMsg({ messageType: 'thinking', content: 'analyzing...' }), [makeAgent('online')]),
++    ).toBe(true);
++  });
++
++  it('returns false when the agent is offline even if the last event was thinking...', () => {
++    expect(isMessageActivelyWorking(makeMsg(), [makeAgent('offline')])).toBe(false);
++    expect(
++      isMessageActivelyWorking(makeMsg({ messageType: 'thinking', content: 'still thinking' }), [makeAgent('offline')]),
++    ).toBe(false);
++  });
++
++  it('returns false for terminal status messages or regular chat messages', () => {
++    expect(isMessageActivelyWorking(makeMsg({ content: 'Stopped' }), [makeAgent('online')])).toBe(false);
++    expect(isMessageActivelyWorking(makeMsg({ messageType: 'chat', content: 'Done' }), [makeAgent('online')])).toBe(false);
++  });
++});
+diff --git a/workspace/frontend/components/chat/use-thread-activity.ts b/workspace/frontend/components/chat/use-thread-activity.ts
+index 989602e91..8862353b2 100644
+--- a/workspace/frontend/components/chat/use-thread-activity.ts
++++ b/workspace/frontend/components/chat/use-thread-activity.ts
+@@ -2,7 +2,7 @@
+ 
+ import { useEffect, useRef } from 'react';
+ import { useWorkspace } from '@/lib/workspace-context';
+-import type { WorkspaceMessage } from '@/lib/types';
++import type { WorkspaceAgent, WorkspaceMessage } from '@/lib/types';
+ import { TERMINAL_STATUS_RE } from './chat-message-groups';
+ 
+ // Any message type counts here (not only `status`), as before the split.
+@@ -10,24 +10,41 @@ const isTerminalStatus = (msg: WorkspaceMessage) => TERMINAL_STATUS_RE.test(msg.
+ const isWorkingType = (msg: WorkspaceMessage) =>
+   msg.messageType === 'status' || msg.messageType === 'thinking' || msg.messageType === 'loading';
+ 
++/**
++ * True only when the message is a non-terminal working/thinking event AND its
++ * agent (if known) is not offline 鈥?matching IntermediateSteps & ThinkingMessage
++ * so a thread whose daemon disconnected mid-turn does not spin forever.
++ */
++export function isMessageActivelyWorking(
++  msg: WorkspaceMessage,
++  agents?: WorkspaceAgent[],
++): boolean {
++  if (isTerminalStatus(msg) || !isWorkingType(msg)) return false;
++  if (msg.senderType === 'agent' && Array.isArray(agents)) {
++    const agent = agents.find((a) => a.agentName === msg.senderName);
++    if (agent?.status === 'offline') return false;
++  }
++  return true;
++}
++
+ /**
+  * Mirrors the open thread into workspace state: the thread list's last-message
+  * preview, whether an agent is working here, and each agent's reported mode.
+  */
+ export function useThreadActivity(currentSessionId: string | null, chatLogMessages: WorkspaceMessage[], displayMessages: WorkspaceMessage[]) {
+-  const { updateLastMessage, setSessionActive, updateAgentMode } = useWorkspace();
++  const { agents, updateLastMessage, setSessionActive, updateAgentMode } = useWorkspace();
+ 
+   // Update last message cache for thread list preview
+   useEffect(() => {
+     if (!currentSessionId) return;
+     const lastMsg = chatLogMessages[chatLogMessages.length - 1];
+     if (lastMsg) {
+-      const isWorking = !isTerminalStatus(lastMsg) && isWorkingType(lastMsg);
++      const isWorking = isMessageActivelyWorking(lastMsg, agents);
+       updateLastMessage(currentSessionId, lastMsg.senderName, lastMsg.content, isWorking, lastMsg.senderType === 'agent');
+     } else {
+       updateLastMessage(currentSessionId, '', '', false, false);
+     }
+-  }, [currentSessionId, chatLogMessages, updateLastMessage]); // eslint-disable-line react-hooks/exhaustive-deps
++  }, [currentSessionId, chatLogMessages, agents, updateLastMessage]); // eslint-disable-line react-hooks/exhaustive-deps
+ 
+   // Track whether the agent is actively working in this session
+   const prevActiveSessionRef = useRef<string | null>(null);
+@@ -43,9 +60,9 @@ export function useThreadActivity(currentSessionId: string | null, chatLogMessag
+       return;
+     }
+     const lastMsg = displayMessages[displayMessages.length - 1];
+-    const isAgentWorking = lastMsg.senderType === 'agent' && !isTerminalStatus(lastMsg) && isWorkingType(lastMsg);
++    const isAgentWorking = lastMsg.senderType === 'agent' && isMessageActivelyWorking(lastMsg, agents);
+     setSessionActive(currentSessionId, isAgentWorking);
+-  }, [currentSessionId, displayMessages, setSessionActive]); // eslint-disable-line react-hooks/exhaustive-deps
++  }, [currentSessionId, displayMessages, agents, setSessionActive]); // eslint-disable-line react-hooks/exhaustive-deps
+ 
+   // Extract agent mode from status message metadata
+   useEffect(() => {
+diff --git a/workspace/frontend/lib/__tests__/local-auth.test.ts b/workspace/frontend/lib/__tests__/local-auth.test.ts
+new file mode 100644
+index 000000000..b1858ef42
+--- /dev/null
++++ b/workspace/frontend/lib/__tests__/local-auth.test.ts
+@@ -0,0 +1,191 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++
++function createMemoryStorage(): Storage {
++  const store = new Map<string, string>();
++  return {
++    get length() {
++      return store.size;
++    },
++    clear() {
++      store.clear();
++    },
++    getItem(key: string) {
++      return store.has(key) ? store.get(key)! : null;
++    },
++    key(index: number) {
++      return Array.from(store.keys())[index] ?? null;
++    },
++    removeItem(key: string) {
++      store.delete(key);
++    },
++    setItem(key: string, value: string) {
++      store.set(key, String(value));
++    },
++  };
++}
++
++describe('local offline auth redirects & workspace session storage', () => {
++  const originalEnv = { ...process.env };
++  let localStorageMock: Storage;
++  let sessionStorageMock: Storage;
++  let locationState: {
++    hostname: string;
++    pathname: string;
++    search: string;
++    hash: string;
++    href: string;
++    replace: ReturnType<typeof vi.fn>;
++  };
++
++  beforeEach(() => {
++    vi.resetModules();
++    localStorageMock = createMemoryStorage();
++    sessionStorageMock = createMemoryStorage();
++    locationState = {
++      hostname: 'localhost',
++      pathname: '/invite/tok-123',
++      search: '?foo=1',
++      hash: '',
++      href: 'http://localhost:3001/invite/tok-123?foo=1',
++      replace: vi.fn(),
++    };
++    vi.stubGlobal('window', {
++      location: locationState,
++      localStorage: localStorageMock,
++      sessionStorage: sessionStorageMock,
++    });
++    vi.stubGlobal('localStorage', localStorageMock);
++    vi.stubGlobal('sessionStorage', sessionStorageMock);
++  });
++
++  afterEach(() => {
++    process.env = { ...originalEnv };
++    vi.unstubAllGlobals();
++    vi.restoreAllMocks();
++  });
++
++  it('redirects to local /login instead of openagents.org even when forceCentral=true under LOCAL_AUTH', async () => {
++    process.env.NEXT_PUBLIC_LOCAL_AUTH = '1';
++    const { goToCentralLogin, goToCentralLogout } = await import('@/lib/auth-redirects');
++
++    goToCentralLogin(undefined, { forceCentral: true });
++    expect(locationState.href).toBe(
++      `/login?returnTo=${encodeURIComponent('/invite/tok-123?foo=1')}`,
++    );
++    expect(locationState.href).not.toContain('openagents.org');
++
++    const signOut = vi.fn().mockResolvedValue(undefined);
++    await goToCentralLogout(signOut);
++    expect(signOut).toHaveBeenCalledTimes(1);
++    expect(locationState.href).not.toContain('openagents.org');
++  });
++
++  it('supports default localStorage and optional sessionStorage tab isolation', async () => {
++    process.env.NEXT_PUBLIC_LOCAL_AUTH = '1';
++    process.env.NEXT_PUBLIC_TAB_ISOLATED_AUTH = '0';
++    const modDefault = await import('@/lib/workspace-session');
++    expect(modDefault.isLocalAuthEnabled()).toBe(true);
++
++    const sample = {
++      token: 'jwt-1',
++      email: 'pmo@local.test',
++      displayName: 'PMO',
++      expiresAt: Math.floor(Date.now() / 1000) + 3600,
++    };
++    modDefault.saveWorkspaceSession(sample);
++    expect(localStorageMock.getItem('oa_workspace_session')).toContain('pmo@local.test');
++    expect(sessionStorageMock.getItem('oa_workspace_session')).toBeNull();
++    expect(modDefault.loadWorkspaceSession()?.email).toBe('pmo@local.test');
++
++    vi.resetModules();
++    localStorageMock.clear();
++    sessionStorageMock.clear();
++    process.env.NEXT_PUBLIC_TAB_ISOLATED_AUTH = '1';
++    const modTab = await import('@/lib/workspace-session');
++    modTab.saveWorkspaceSession(sample);
++    expect(sessionStorageMock.getItem('oa_workspace_session')).toContain('pmo@local.test');
++    expect(localStorageMock.getItem('oa_workspace_session')).toBeNull();
++    expect(modTab.loadWorkspaceSession()?.email).toBe('pmo@local.test');
++  });
++
++  it('calls POST /v1/auth/local-login and persists the returned session', async () => {
++    process.env.NEXT_PUBLIC_API_URL = 'http://127.0.0.1:8000';
++    process.env.NEXT_PUBLIC_LOCAL_AUTH = '1';
++    const fetchMock = vi.fn().mockResolvedValue({
++      ok: true,
++      status: 200,
++      json: async () => ({
++        code: 0,
++        data: {
++          session_token: 'local-jwt-xyz',
++          expires_at: new Date(Date.now() + 86400 * 1000).toISOString(),
++          email: 'data@local.test',
++          display_name: 'Data Lead',
++        },
++      }),
++    });
++    vi.stubGlobal('fetch', fetchMock);
++
++    const { localLogin, loadWorkspaceSession } = await import('@/lib/workspace-session');
++    const session = await localLogin('data@local.test', 'Data Lead');
++    expect(fetchMock).toHaveBeenCalledWith(
++      'http://127.0.0.1:8000/v1/auth/local-login',
++      expect.objectContaining({ method: 'POST' }),
++    );
++    expect(session.token).toBe('local-jwt-xyz');
++    expect(loadWorkspaceSession()?.email).toBe('data@local.test');
++  });
++
++  it('sanitizes returnTo via URL origin check and rejects control chars or external origins', async () => {
++    const { sanitizeLocalReturnTo } = await import('@/lib/auth-redirects');
++    const origin = 'http://localhost:3001';
++    expect(sanitizeLocalReturnTo('/invite/abc?x=1', origin)).toBe('/invite/abc?x=1');
++    expect(sanitizeLocalReturnTo('/\n//evil.com', origin)).toBe('/');
++    expect(sanitizeLocalReturnTo('https://evil.com/phish', origin)).toBe('/');
++    expect(sanitizeLocalReturnTo('//evil.com/phish', origin)).toBe('/');
++    expect(sanitizeLocalReturnTo('/login?returnTo=/a', origin)).toBe('/');
++  });
++
++  it('does not overwrite or clear storage if session changed during an in-flight renewal', async () => {
++    process.env.NEXT_PUBLIC_API_URL = 'http://127.0.0.1:8000';
++    process.env.NEXT_PUBLIC_LOCAL_AUTH = '1';
++    let resolveFetch!: (val: unknown) => void;
++    const fetchMock = vi.fn().mockImplementation(
++      () => new Promise((resolve) => { resolveFetch = resolve; }),
++    );
++    vi.stubGlobal('fetch', fetchMock);
++
++    const { saveWorkspaceSession, clearWorkspaceSession, loadWorkspaceSession, renewWorkspaceSession } =
++      await import('@/lib/workspace-session');
++
++    const oldSession = {
++      token: 'old-jwt',
++      email: 'alice@local.test',
++      displayName: 'Alice',
++      expiresAt: Math.floor(Date.now() / 1000) + 3600,
++    };
++    saveWorkspaceSession(oldSession);
++
++    const inflight = renewWorkspaceSession(oldSession);
++    // User logs out while renewal is in flight
++    clearWorkspaceSession();
++
++    resolveFetch({
++      ok: true,
++      status: 200,
++      json: async () => ({
++        code: 0,
++        data: {
++          session_token: 'resurrected-jwt',
++          expires_at: new Date(Date.now() + 86400 * 1000).toISOString(),
++          email: 'alice@local.test',
++          display_name: 'Alice',
++        },
++      }),
++    });
++
++    const result = await inflight;
++    expect(result).toBeNull();
++    expect(loadWorkspaceSession()).toBeNull();
++  });
++});
+diff --git a/workspace/frontend/lib/auth-redirects.ts b/workspace/frontend/lib/auth-redirects.ts
+index 4aedd0f0c..5031737f1 100644
+--- a/workspace/frontend/lib/auth-redirects.ts
++++ b/workspace/frontend/lib/auth-redirects.ts
+@@ -1,4 +1,5 @@
+ import { desktopHost } from './desktop-host';
++import { isLocalAuthEnabled } from './workspace-session';
+ 
+ // Central auth redirects for the workspace app.
+ //
+@@ -7,6 +8,8 @@ import { desktopHost } from './desktop-host';
+ // immediately re-authenticates. These helpers keep every "sign in" / "sign out"
+ // entry point consistent. On localhost there's no central site, so we fall back
+ // to the app's own Firebase flow / a plain sign-out for local development.
++// When NEXT_PUBLIC_LOCAL_AUTH=1 is active, all login/logout flows stay strictly
++// local on `/login` with zero openagents.org redirects.
+ 
+ const CENTRAL = 'https://openagents.org';
+ 
+@@ -17,10 +20,30 @@ const CENTRAL = 'https://openagents.org';
+ const INLINE_LOGIN = process.env.NEXT_PUBLIC_INLINE_LOGIN === '1';
+ 
+ function isLocalhost(): boolean {
+-  if (INLINE_LOGIN) return true;
++  if (INLINE_LOGIN || isLocalAuthEnabled()) return true;
+   return typeof window !== 'undefined' && window.location.hostname === 'localhost';
+ }
+ 
++function localLoginUrl(): string {
++  const returnTo = window.location.pathname + window.location.search + window.location.hash;
++  return `/login?returnTo=${encodeURIComponent(returnTo || '/')}`;
++}
++
++/** Validate a same-origin relative returnTo destination (rejects control chars, external hosts, /login loops). */
++export function sanitizeLocalReturnTo(raw: string | null | undefined, origin?: string): string {
++  if (!raw || /[\u0000-\u001f\u007f\\]/.test(raw)) return '/';
++  if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
++  const baseOrigin = origin || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
++  try {
++    const parsed = new URL(raw, baseOrigin);
++    if (parsed.origin !== baseOrigin) return '/';
++    if (parsed.pathname.startsWith('/login')) return '/';
++    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
++  } catch {
++    return '/';
++  }
++}
++
+ /**
+  * Send the user to the central login view. After they authenticate, it hands the
+  * session back to this workspace and returns to where they started.
+@@ -30,6 +53,10 @@ export function goToCentralLogin(fallbackSignIn?: () => void, options?: { forceC
+   if (typeof window === 'undefined') return;
+   const host = desktopHost();
+   if (host) { host.signIn(); return; }
++  if (isLocalAuthEnabled()) {
++    window.location.href = localLoginUrl();
++    return;
++  }
+   if (isLocalhost() && !options?.forceCentral) {
+     fallbackSignIn?.();
+     return;
+@@ -48,7 +75,7 @@ export async function goToCentralLogout(signOut: () => Promise<void>): Promise<v
+   } catch {
+     /* already signed out */
+   }
+-  if (typeof window === 'undefined' || isLocalhost() || desktopHost()) return;
++  if (typeof window === 'undefined' || isLocalAuthEnabled() || isLocalhost() || desktopHost()) return;
+   window.location.href = `${CENTRAL}/logout`;
+ }
+ 
+@@ -56,9 +83,8 @@ export async function goToCentralLogout(signOut: () => Promise<void>): Promise<v
+ export function redirectToLogin(): void {
+   if (typeof window === 'undefined') return;
+   if (desktopHost()) { desktopHost()?.signIn(); return; }
+-  if (isLocalhost() || window.location.hostname === 'workspace-preview.openagents.org') {
+-    const returnTo = window.location.pathname + window.location.search + window.location.hash;
+-    window.location.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
++  if (isLocalAuthEnabled() || isLocalhost() || window.location.hostname === 'workspace-preview.openagents.org') {
++    window.location.replace(localLoginUrl());
+   } else {
+     goToCentralLogin();
+   }
+diff --git a/workspace/frontend/lib/openagents-auth-context.tsx b/workspace/frontend/lib/openagents-auth-context.tsx
+index e07be1249..77415bab0 100644
+--- a/workspace/frontend/lib/openagents-auth-context.tsx
++++ b/workspace/frontend/lib/openagents-auth-context.tsx
+@@ -7,6 +7,9 @@ import {
+   clearWorkspaceSession, loadWorkspaceSession, renewWorkspaceSession, sessionNeedsRenewal, type WorkspaceSession,
+ } from './workspace-session';
+ 
++const isLocalAuthMode = () =>
++  process.env.NEXT_PUBLIC_LOCAL_AUTH === '1' || process.env.NEXT_PUBLIC_LOCAL_AUTH === 'true';
++
+ /** How often a page on a workspace session checks whether to renew it. */
+ const SESSION_CHECK_MS = 60 * 60 * 1000;
+ 
+@@ -61,8 +64,9 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
+   sessionRef.current = session;
+ 
+   useEffect(() => {
++    const localMode = isLocalAuthMode();
+     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+-    const isDomain = OPENAGENTS_HOSTNAMES.includes(hostname);
++    const isDomain = localMode || OPENAGENTS_HOSTNAMES.includes(hostname);
+     setIsOpenAgentsDomain(isDomain);
+ 
+     if (!isDomain) {
+@@ -86,7 +90,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
+       return;
+     }
+ 
+-    if (desktopHost()) { setLoading(false); return; }
++    if (localMode || desktopHost()) { setLoading(false); return; }
+ 
+     // Dynamically import firebase to avoid loading it on non-openagents domains
+     let unsubscribe: (() => void) | undefined;
+@@ -184,7 +188,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
+       if (!current) return Promise.resolve(null);
+       inFlight ??= renewWorkspaceSession(current)
+         .then((next) => {
+-          if (stopped) return null;
++          if (stopped || sessionRef.current?.token !== current.token) return null;
+           if (!next) {
+             setSession(null);
+             setUser(null);
+@@ -220,6 +224,13 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
+   const signIn = useCallback(async () => {
+     const host = desktopHost();
+     if (host) { host.signIn(); return; }
++    if (isLocalAuthMode()) {
++      if (typeof window !== 'undefined') {
++        const returnTo = window.location.pathname + window.location.search + window.location.hash;
++        window.location.href = `/login?returnTo=${encodeURIComponent(returnTo || '/')}`;
++      }
++      return;
++    }
+     const { signInWithGoogle, getIdToken, getFreshIdToken, getResolvedEmail } = await import('./firebase');
+     const firebaseUser = await signInWithGoogle();
+     const token = await getIdToken();
+@@ -264,6 +275,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
+     setIdToken(null);
+     const host = desktopHost();
+     if (host) { host.signOut(); return; }
++    if (isLocalAuthMode()) return;
+     const { signOutUser } = await import('./firebase');
+     await signOutUser();
+   }, []);
+diff --git a/workspace/frontend/lib/workspace-session.ts b/workspace/frontend/lib/workspace-session.ts
+index 525c639c9..520deecf4 100644
+--- a/workspace/frontend/lib/workspace-session.ts
++++ b/workspace/frontend/lib/workspace-session.ts
+@@ -10,7 +10,6 @@ import { getApiBaseUrl } from '@/lib/api-base';
+ // The rest of the app treats that JWT exactly like a Firebase ID token: it is
+ // the `Authorization: Bearer` value, and the backend accepts it as an identity.
+ 
+-const API_URL = getApiBaseUrl();
+ const STORAGE_KEY = 'oa_workspace_session';
+ 
+ export interface WorkspaceSession {
+@@ -21,9 +20,83 @@ export interface WorkspaceSession {
+   expiresAt: number;
+ }
+ 
++export interface LocalAccount {
++  email: string;
++  displayName: string;
++}
++
++export interface LocalAccountsResult {
++  enabled: boolean;
++  passcodeRequired: boolean;
++  accounts: LocalAccount[];
++}
++
++export function isLocalAuthEnabled(): boolean {
++  return process.env.NEXT_PUBLIC_LOCAL_AUTH === '1' || process.env.NEXT_PUBLIC_LOCAL_AUTH === 'true';
++}
++
++function getSessionStorageBackend(): Storage | null {
++  if (typeof window === 'undefined') return null;
++  const tabIsolated =
++    process.env.NEXT_PUBLIC_TAB_ISOLATED_AUTH === '1' ||
++    process.env.NEXT_PUBLIC_TAB_ISOLATED_AUTH === 'true';
++  return tabIsolated ? window.sessionStorage : window.localStorage;
++}
++
++/** Sign in against a local offline OpenAgents backend (POST /v1/auth/local-login). */
++export async function localLogin(
++  email: string,
++  displayName?: string,
++  passcode?: string,
++): Promise<WorkspaceSession> {
++  const apiUrl = getApiBaseUrl();
++  const res = await fetch(`${apiUrl}/v1/auth/local-login`, {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json' },
++    body: JSON.stringify({
++      email,
++      display_name: displayName || undefined,
++      passcode: passcode || undefined,
++    }),
++  });
++  const json = await res.json().catch(() => null);
++  if (!res.ok || !json?.data?.session_token) {
++    throw new Error(json?.message || `Local sign-in failed (${res.status})`);
++  }
++  const session: WorkspaceSession = {
++    token: json.data.session_token,
++    email: json.data.email,
++    displayName: json.data.display_name ?? null,
++    expiresAt: Math.floor(new Date(json.data.expires_at).getTime() / 1000),
++  };
++  saveWorkspaceSession(session);
++  return session;
++}
++
++/** Fetch existing local accounts for quick demo switching (GET /v1/auth/local-accounts). */
++export async function fetchLocalAccounts(): Promise<LocalAccountsResult> {
++  const apiUrl = getApiBaseUrl();
++  const res = await fetch(`${apiUrl}/v1/auth/local-accounts`);
++  const json = await res.json().catch(() => null);
++  if (!res.ok || !json?.data) {
++    return { enabled: false, passcodeRequired: false, accounts: [] };
++  }
++  const accounts: LocalAccount[] = Array.isArray(json.data.accounts)
++    ? json.data.accounts.map((a: { email?: string; display_name?: string }) => ({
++        email: String(a.email || ''),
++        displayName: String(a.display_name || a.email || ''),
++      }))
++    : [];
++  return {
++    enabled: Boolean(json.data.enabled),
++    passcodeRequired: Boolean(json.data.passcode_required),
++    accounts,
++  };
++}
++
+ /** Exchange a login-handoff custom token for a workspace session (server-side). */
+ export async function exchangeHandoffToken(customToken: string): Promise<WorkspaceSession> {
+-  const res = await fetch(`${API_URL}/v1/auth/session`, {
++  const res = await fetch(`${getApiBaseUrl()}/v1/auth/session`, {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+     body: JSON.stringify({ custom_token: customToken }),
+@@ -44,7 +117,7 @@ export async function exchangeHandoffToken(customToken: string): Promise<Workspa
+ 
+ export function saveWorkspaceSession(session: WorkspaceSession): void {
+   try {
+-    localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
++    getSessionStorageBackend()?.setItem(STORAGE_KEY, JSON.stringify(session));
+   } catch {
+     /* storage unavailable (private mode quota) 鈥?session lives for this page only */
+   }
+@@ -53,7 +126,7 @@ export function saveWorkspaceSession(session: WorkspaceSession): void {
+ /** The stored session, or null if absent, malformed, or within a minute of expiry. */
+ export function loadWorkspaceSession(): WorkspaceSession | null {
+   try {
+-    const raw = localStorage.getItem(STORAGE_KEY);
++    const raw = getSessionStorageBackend()?.getItem(STORAGE_KEY);
+     if (!raw) return null;
+     const s = JSON.parse(raw) as WorkspaceSession;
+     if (!s?.token || !s?.email || typeof s.expiresAt !== 'number') {
+@@ -72,7 +145,7 @@ export function loadWorkspaceSession(): WorkspaceSession | null {
+ 
+ export function clearWorkspaceSession(): void {
+   try {
+-    localStorage.removeItem(STORAGE_KEY);
++    getSessionStorageBackend()?.removeItem(STORAGE_KEY);
+   } catch {
+     /* ignore */
+   }
+@@ -95,10 +168,16 @@ export function sessionNeedsRenewal(session: WorkspaceSession, now = Date.now()
+  * leaves the stored session alone.
+  */
+ export async function renewWorkspaceSession(session: WorkspaceSession): Promise<WorkspaceSession | null> {
+-  const res = await fetch(`${API_URL}/v1/auth/session/renew`, {
++  const res = await fetch(`${getApiBaseUrl()}/v1/auth/session/renew`, {
+     method: 'POST',
+     headers: { Authorization: `Bearer ${session.token}` },
+   });
++  // If the user signed out or switched accounts while this renewal was in flight,
++  // do not resurrect the old session or clear the newly active one.
++  const storedNow = loadWorkspaceSession();
++  if (!storedNow || storedNow.token !== session.token) {
++    return null;
++  }
+   const json = await res.json().catch(() => null);
+   if (res.status === 401 || res.status === 403) {
+     clearWorkspaceSession();

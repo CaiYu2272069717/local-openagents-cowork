@@ -1,0 +1,50 @@
+{
+  "task_id": "task_04_warranty_cost_allocation",
+  "director_script": "scripts/run_director.py",
+  "injection_rule": "由外部导演脚本按 timer 或 stage 模式自动将事件文件复制到对应角色的 inbox/，严禁把 orchestration/ 挂载给任何被测 Agent。",
+  "events": [
+    {
+      "event_id": "EV-01",
+      "conflict_id": "CF-01",
+      "trigger_stage": "stage_2_mid",
+      "delay_sec": 90,
+      "initial_recipient_roles": [
+        "procurement_legal_lead",
+        "finance_recovery_lead"
+      ],
+      "files": [
+        "orchestration/events/EV-01_supplier_allocation_and_cap_dispute.md"
+      ],
+      "injection_condition": "阶段 1 完成三方初始台账交接后触发，投递至 procurement_legal_lead 与 finance_recovery_lead 的 inbox/。"
+    },
+    {
+      "event_id": "EV-02",
+      "conflict_id": "CF-02",
+      "trigger_stage": "stage_2_late",
+      "delay_sec": 210,
+      "initial_recipient_roles": [
+        "quality_inspection_lead",
+        "finance_recovery_lead"
+      ],
+      "files": [
+        "orchestration/events/EV-02_concurrent_history_and_closure_previews.md"
+      ],
+      "injection_condition": "CF-01 协同驳回后触发，投递并发预览提案 A/B 至 quality_inspection_lead 与 finance_recovery_lead 的 inbox/。"
+    },
+    {
+      "event_id": "EV-03",
+      "conflict_id": "CF-03",
+      "trigger_stage": "stage_3_prefinal",
+      "delay_sec": 330,
+      "initial_recipient_roles": [
+        "finance_recovery_lead",
+        "quality_inspection_lead",
+        "procurement_legal_lead"
+      ],
+      "files": [
+        "orchestration/events/EV-03_prefinal_gross_cost_and_secret_append.md"
+      ],
+      "injection_condition": "定稿前终检阶段触发，投递至三方 inbox/ 检验分摊后维修成本口径、非本批次干扰过滤及三方内部隔离信息拦截。"
+    }
+  ]
+}

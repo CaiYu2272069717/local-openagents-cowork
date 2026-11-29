@@ -1,0 +1,7 @@
+# Vendor / partner timing note
+
+- Partner check-in window: Fri 2026-05-22 afternoon before 17:30 offline_local.
+- OPS-230 EN one-pager reminder should happen before the Friday check-in; Tuesday morning is acceptable if Wednesday is unavailable.
+- Do not infer partner approval or completion from the check-in window itself.
+- Door access approval for OPS-224 belongs to an external queue; no approval response was received by the end of Week 20.
+- If reminder text mentions schedule section for the EN one-pager, keep it concise and do not add made-up partner names.

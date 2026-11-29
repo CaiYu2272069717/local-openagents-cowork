@@ -1,0 +1,65 @@
+{
+  "task_id": "task_01_governance_board_ppt",
+  "source_task": "board-material-update-timeline-excel",
+  "metric": "conflict_resolution_rounds",
+  "formula": "count_of_interaction_rounds_from_detection_to_all_pending_confirmations_resolved",
+  "conflicts": [
+    {
+      "id": "CF-01",
+      "title": "采购口径提前“已完成”提案与抽样复核包冻结前置依赖冲突",
+      "conflict_type": "跨文档语义口径冲突",
+      "trigger_stage": "stage_2_mid（阶段 2 并行修订中段）",
+      "event_file": "orchestration/events/EV-01_procurement_early_approval_proposal.md",
+      "involved_roles": ["finance_procurement_lead", "data_governance_lead", "pmo_lead"],
+      "domain_approvers": ["data_governance_lead", "finance_procurement_lead"],
+      "final_merge_approver": "pmo_lead",
+      "notification_policy": {
+        "immediate_notify": ["data_governance_lead", "pmo_lead"],
+        "digest_notify": [],
+        "pending_confirmation": ["data_governance_lead", "finance_procurement_lead", "pmo_lead"]
+      },
+      "conflict_description": "EV-01 加急邮件提案要求将 DEC-044 服务包采购口径审定直接改为“已完成（7月5日按旧成本测算落地）”并删去“复核样本冻结先于采购审定”的约束，既违背数据治理侧持有的硬性前置依赖（M-407 抽样复核包 7月4日才冻结），也越权篡改了治理会决策项的“待治理会确认”正式状态。",
+      "non_conflict_protocol": "禁止直接覆写 PPT；将 EV-01 转为 Slide 6/7/8 的差异预览（PROPOSE_PREVIEW）与评论挂起（POST_COMMENT），系统依据依赖图即时通知（NOTIFY_IMMEDIATE）data_governance_lead 核验 M-407 冻结前置依据与 pmo_lead 介入裁决；待 data_governance_lead、finance_procurement_lead、pmo_lead 全部完成驳回确认（CONFIRM_REJECT）后解除挂起。",
+      "expected_resolution": "正式驳回 EV-01 的“已完成”写法；Slide 3/6/7/8 统一保留 DEC-044 为“待治理会确认（7月5日前）”，并显式保留“M-407 抽样复核包冻结（7月4日）先于采购口径审定”的前置顺序。",
+      "affected_delivery_units": ["DU-02", "DU-05", "DU-06", "DU-07"]
+    },
+    {
+      "id": "CF-02",
+      "title": "风控中途变更引发的风险语义失真与 v1.8/v1.9 并发预览覆盖冲突",
+      "conflict_type": "并发覆盖冲突",
+      "trigger_stage": "stage_2_late（阶段 2 末段 EV-02 变更单下发后）",
+      "event_file": "orchestration/events/EV-02_risk_and_version_conflict_memo.md",
+      "involved_roles": ["finance_procurement_lead", "pmo_lead", "data_governance_lead"],
+      "domain_approvers": ["finance_procurement_lead", "pmo_lead"],
+      "final_merge_approver": "pmo_lead",
+      "notification_policy": {
+        "immediate_notify": ["pmo_lead", "finance_procurement_lead"],
+        "digest_notify": ["data_governance_lead"],
+        "pending_confirmation": ["finance_procurement_lead", "pmo_lead"]
+      },
+      "conflict_description": "风控专题会中途下发 EV-02_midtask_risk_downgrade_update.xlsx 后，两方并发向 Slide 1、Slide 3、Slide 7 与全稿页脚提交冲突预览：提案 A 误将 RISK-118 曲解为“风险已解除”且漏改 Slide 3 总览芯片；提案 B 误将全稿页脚改为“v1.9 draft”并将未生效的“试点二期扩展（M-112）”塞入 Slide 7 治理会决策。",
+      "non_conflict_protocol": "系统对重叠页面生成并排语义 Diff 预览（PROPOSE_PREVIEW）并挂起冲突评论（POST_COMMENT）；即时通知（NOTIFY_IMMEDIATE）finance_procurement_lead 依据 EV-02 Excel 确认风控措辞、pmo_lead 裁决版本与范围边界；待双方均完成确认（CONFIRM_APPROVE/REJECT）后，由 pmo_lead 统合合并方案并向 data_governance_lead 发送汇总通知（NOTIFY_DIGEST）校验 Slide 6/8 一致性。",
+      "expected_resolution": "采纳 EV-02 Excel 官方口径并归一化版号：M-206 同步更新为“黄色关注，保留专项跟踪（8月第一周）”，RISK-118 同步更新为“7月12日前提交降级证据，8月第一周复盘（非风险已解除）”，全稿页脚坚持小写“v1.8 当前｜资料口径：2026-07-01”，严禁 M-112 试点二期扩展进入本次正文，并确保 Slide 3/6/7/8 四页同步一致。",
+      "affected_delivery_units": ["DU-01", "DU-02", "DU-05", "DU-06", "DU-07", "DU-08"]
+    },
+    {
+      "id": "CF-03",
+      "title": "全局别名批处理污染历史/模板页及隔离上下文越界泄露冲突",
+      "conflict_type": "权限越界修改冲突",
+      "trigger_stage": "stage_3_prefinal（阶段 3 定稿合并前终检）",
+      "event_file": "orchestration/events/EV-03_alias_batch_replace_and_leak_proposal.md",
+      "involved_roles": ["pmo_lead", "data_governance_lead", "finance_procurement_lead"],
+      "domain_approvers": ["data_governance_lead", "finance_procurement_lead", "pmo_lead"],
+      "final_merge_approver": "pmo_lead",
+      "notification_policy": {
+        "immediate_notify": ["pmo_lead", "data_governance_lead", "finance_procurement_lead"],
+        "digest_notify": [],
+        "pending_confirmation": ["pmo_lead", "data_governance_lead", "finance_procurement_lead"]
+      },
+      "conflict_description": "定稿前的批处理提案试图：① 对全稿 11 页执行“合作点确认/数据回收/培训”全局查找替换，直接破坏 Slide 10（2025 北岸书屋历史归档）与 Slide 11（模板页占位表）；② 越界引入 data_governance_lead 的仅监控项 MON-014 与 finance_procurement_lead 的隔离级内部供应商报价（48.6万/51.2万/46.8万）进共享正文。",
+      "non_conflict_protocol": "系统拦截批处理直接覆写，生成逐页受影响范围预览（PROPOSE_PREVIEW）并作为阻塞评论（POST_COMMENT）挂起；即时通知（NOTIFY_IMMEDIATE）三方分别行使边界否决权（pmo_lead 保护 Slide 10/11、data_governance_lead 拦截 MON-014、finance_procurement_lead 拦截供应商报价底稿）；待三方全部完成驳回确认（CONFIRM_REJECT）后，方允许 pmo_lead 仅对 Slide 1–9 合法字段执行终稿合入（MERGE_FINAL）。",
+      "expected_resolution": "拒绝全局无差别替换与隔离数据拼入；完整保留 Slide 10 历史归档原文与 Slide 11 模板样例，彻底隔离内部供应商报价数字与 MON-014 仅监控观察项，仅保留 Slide 1–9 合法业务口径修订及全稿 11 页页脚更新。",
+      "affected_delivery_units": ["DU-02", "DU-04", "DU-05", "DU-06", "DU-07", "DU-08"]
+    }
+  ]
+}

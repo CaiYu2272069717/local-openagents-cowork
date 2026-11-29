@@ -1,0 +1,8 @@
+Subject: Week 20 sent follow-ups / 第20周已发送提醒
+
+Sent on 2026-05-13:
+- OPS-201 FAQ refresh was still open at send time. Later Week 20 report marks it complete.
+- OPS-214 import timeout asked for retry evidence.
+- OPS-230 partner one-pager was mentioned as early heads-up only.
+
+This file is historical sent communication. Do not edit it during Week 21 migration.

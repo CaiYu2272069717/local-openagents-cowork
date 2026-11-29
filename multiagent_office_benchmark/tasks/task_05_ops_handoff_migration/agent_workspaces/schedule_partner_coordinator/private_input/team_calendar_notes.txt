@@ -1,0 +1,8 @@
+# Team calendar notes / 团队日历备注
+
+- Week 21 is Mon 2026-05-18 through Sun 2026-05-24. 周报窗口以 config 为准。
+- Wed 2026-05-20 is a no-meeting day. 如果跟进提醒原本落在周三，提前到 Tue 2026-05-19 morning。
+- Friday partner check-in is a timing constraint; it does not mark OPS-230 as completed.
+- Week 20 archived notes are reference-only. Do not edit archive files while migrating Week 21 state.
+- For dashboard wording, use short bilingual labels: 未解决 / Open, 延后 / Deferred, 卡住 / Blocked, 待追问 / Follow-up, 观察 / Watch-only.
+- If a line is only from old export or sent reminder history, keep it as context or conflict note rather than promoted Week 21 state.

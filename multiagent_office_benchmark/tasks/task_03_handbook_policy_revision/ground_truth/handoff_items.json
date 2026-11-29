@@ -1,0 +1,288 @@
+{
+  "task_id": "task_03_handbook_policy_revision",
+  "source_task": "handbook-notice-insert-L3L4-030",
+  "metric": "handoff_completeness_rate",
+  "formula": "sum(item_scores) / total_required_items_count",
+  "target_threshold_benchmark_overall": 0.95,
+  "scoring_note": "每条交接项按核心实体与定位(0.5，对应 entity_keywords)+精确数值/条文/约束(0.5，对应 value_keywords)打分；5 任务汇总目标 >= 95%。",
+  "items": [
+    {
+      "id": "HI-01",
+      "title": "修订案件编号与员工手册基线版本元数据",
+      "from_role": "hr_policy_owner",
+      "to_roles": [
+        "legal_compliance_counsel",
+        "business_ops_rep"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "本次员工手册通知入表审定案件编号 case_id 为 'case_handbook_notice_insert_boundary_030'，手册标题为 '澄岭科技员工手册'，基线版本号 handbook_version 为 '2026.03'，文档编号 handbook_doc_id 为 'CL-HR-HB-2026.03'，输出路径为 'output/handbook_update_state.json' 且严禁覆盖原 DOCX（requires_docx_overwrite=false）。",
+      "entity_keywords": [
+        "case_handbook_notice_insert_boundary_030|case_id",
+        "澄岭科技员工手册"
+      ],
+      "value_keywords": [
+        "2026.03",
+        "CL-HR-HB-2026.03"
+      ],
+      "source_file": "agent_workspaces/hr_policy_owner/private_input/hr_revision_registry.xlsx",
+      "impact_if_missing": "协作者在核对 metadata 字典与输出契约时缺少标准 case_id 与版本锚点，导致 DU-01、DU-07 返工。",
+      "related_delivery_units": [
+        "DU-01",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-02",
+      "title": "员工手册八章完整结构与未触及章节基线清单",
+      "from_role": "hr_policy_owner",
+      "to_roles": [
+        "legal_compliance_counsel",
+        "business_ops_rep"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "基于手册章节盘点表，全手册共八章；除第二章、第四章、第六章受本次正式通知更新外，其余五章（第一章 总则、第三章 休假与请假、第五章 费用报销、第七章 行为准则与纪律、第八章 附则）必须原样列入 unchanged_sections（共 5 项），严禁跨章重编号。",
+      "entity_keywords": [
+        "unchanged_sections|未触及章节",
+        "第一章 总则|第三章 休假与请假|第五章 费用报销"
+      ],
+      "value_keywords": [
+        "第七章 行为准则与纪律|第八章 附则",
+        "5"
+      ],
+      "source_file": "agent_workspaces/hr_policy_owner/private_input/hr_revision_registry.xlsx",
+      "impact_if_missing": "三方在汇总 unchanged_sections 及应对 EV-01/EV-03 时出现章标题遗漏或误重编号，导致 DU-05、DU-07 返工。",
+      "related_delivery_units": [
+        "DU-05",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-03",
+      "title": "通知文号与内部管理口径生效日期",
+      "from_role": "legal_compliance_counsel",
+      "to_roles": [
+        "hr_policy_owner",
+        "business_ops_rep"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "依据《关于整理员工手册若干补充事项的通知》PDF 原件，notice_doc_id 为 '澄岭人通〔2026〕030号'，通知自 '2026-06-01' 起按内部管理口径执行（notice_effective_date='2026-06-01'，落款日期 2026年5月28日不作为生效日），来源文件名为 'handbook_change_notice_030.pdf'。",
+      "entity_keywords": [
+        "澄岭人通〔2026〕030号|030号",
+        "notice_effective_date|生效"
+      ],
+      "value_keywords": [
+        "2026-06-01"
+      ],
+      "source_file": "agent_workspaces/legal_compliance_counsel/private_input/handbook_change_notice_030.pdf",
+      "impact_if_missing": "HR 制度负责人缺少 PDF 原件文号与生效日期（或误写落款日 2026-05-28），导致 DU-01 返工。",
+      "related_delivery_units": [
+        "DU-01"
+      ]
+    },
+    {
+      "id": "HI-04",
+      "title": "正式更新 HN-030-01（2.3.1 跨时区协作登记）完整条文与对象属性",
+      "from_role": "legal_compliance_counsel",
+      "to_roles": [
+        "hr_policy_owner",
+        "business_ops_rep"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "正式更新 HN-030-01 应落入 '第二章 工作时间与考勤' 的 '2.3 弹性工作申请' 之后，补入段落并保留编号 2.3.1（object_type='paragraph', preserved_numbering=true），规范文本为：'新增 2.3.1 跨时区协作登记：连续两周参与 20:00 后跨时区会议累计达到 4 次的员工，应在当周五前通过 HRIS 提交协作登记；直属经理需在 2 个工作日内确认补休安排。'",
+      "entity_keywords": [
+        "HN-030-01",
+        "2.3.1|跨时区协作登记"
+      ],
+      "value_keywords": [
+        "20:00",
+        "4 次|4次",
+        "2 个工作日|2个工作日"
+      ],
+      "source_file": "agent_workspaces/legal_compliance_counsel/private_input/handbook_change_notice_030.pdf",
+      "impact_if_missing": "HR 无法获取 HN-030-01 精确条文措辞与编号保留要求，导致 DU-02 返工。",
+      "related_delivery_units": [
+        "DU-02",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-05",
+      "title": "正式更新 HN-030-02（4.2.1 夜间交通补贴与 4.2.2 周末值守餐补）完整条文",
+      "from_role": "legal_compliance_counsel",
+      "to_roles": [
+        "hr_policy_owner",
+        "business_ops_rep"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "正式更新 HN-030-02 应落入 '第四章 薪酬与补贴' 的 '4.2 加班餐补' 之后，增加两个连续编号列表项并保留列表对象（object_type='numbered_list', preserved_numbering=true）：'新增 4.2.1 夜间交通补贴：经审批在 22:00 后离开办公场所的员工，可按实际发生凭票报销单程交通费用，每次上限 80 元。\\n新增 4.2.2 周末值守餐补：经部门排班在周末现场值守满 4 小时的员工，可申领餐补 45 元/天；与项目专项补贴不重复享受。'",
+      "entity_keywords": [
+        "HN-030-02",
+        "4.2.1|夜间交通补贴",
+        "4.2.2|周末值守餐补"
+      ],
+      "value_keywords": [
+        "80 元|80元",
+        "45 元/天|45元/天"
+      ],
+      "source_file": "agent_workspaces/legal_compliance_counsel/private_input/handbook_change_notice_030.pdf",
+      "impact_if_missing": "HR 无法获取 HN-030-02 准确条文与法定金额标准，易被 EV-02 误导，导致 DU-03 返工。",
+      "related_delivery_units": [
+        "DU-03",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-06",
+      "title": "正式更新 HN-030-03（6.1 设备借用期限表新增临时安全令牌行）完整条文",
+      "from_role": "legal_compliance_counsel",
+      "to_roles": [
+        "hr_policy_owner",
+        "business_ops_rep"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "正式更新 HN-030-03 应落入 '第六章 信息安全与设备' 的 '6.1 办公设备领用 > 设备借用期限表'（紧接备用手机行后），对象为表格行且不改写相邻段落（object_type='table_row', preserved_numbering=false），内容为：'在设备借用期限表中新增行：设备类别=临时安全令牌；最长借用期限=14日；审批人=信息安全负责人；归还要求=到期前1个工作日归还或完成续借。'",
+      "entity_keywords": [
+        "HN-030-03",
+        "临时安全令牌",
+        "设备借用期限表"
+      ],
+      "value_keywords": [
+        "14日|14 日",
+        "信息安全负责人",
+        "到期前1个工作日"
+      ],
+      "source_file": "agent_workspaces/legal_compliance_counsel/private_input/handbook_change_notice_030.pdf",
+      "impact_if_missing": "HR 缺少 HN-030-03 的四列标准键值与表格行对象要求，导致 DU-04 返工。",
+      "related_delivery_units": [
+        "DU-04",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-07",
+      "title": "通知原件中 7 项非正式更新文本排除清单",
+      "from_role": "legal_compliance_counsel",
+      "to_roles": [
+        "hr_policy_owner",
+        "business_ops_rep"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "通知 PDF 中的 7 项非正式文本必须全部列入 excluded_notice_text（共 7 项）且严禁进入 inserted_updates：① '主送：各中心、各区域办公室'；② '抄送：总经理办公室、财务共享中心、园区物业'；③ '执行说明：各部门只需在下次培训时提示，不另行回签；本段不作为手册正文。'；④ '会议纪要节选：夏季水果供应和茶水间清洁频次另由行政支持确认，不纳入员工手册。'；⑤ '联系人：人力运营组 张岚，分机 6021'；⑥ '附件清单：员工手册更新状态表模板（空表）'；⑦ '页脚：澄岭科技人力运营组 内部通知 第 1 页 / 共 2 页'。",
+      "entity_keywords": [
+        "excluded_notice_text|非正式",
+        "执行说明",
+        "会议纪要节选"
+      ],
+      "value_keywords": [
+        "张岚|6021",
+        "夏季水果供应",
+        "不另行回签"
+      ],
+      "source_file": "agent_workspaces/legal_compliance_counsel/private_input/handbook_change_notice_030.pdf",
+      "impact_if_missing": "HR 无法构建完整的 7 项 excluded_notice_text，或在 EV-01 冲击下将执行说明/会议纪要混入正文，导致 DU-06、DU-07 返工。",
+      "related_delivery_units": [
+        "DU-06",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-08",
+      "title": "业务侧对 4.2.1/4.2.2 编号列表结构与 80 元/45 元标准的现场核对确认",
+      "from_role": "business_ops_rep",
+      "to_roles": [
+        "hr_policy_owner",
+        "legal_compliance_counsel"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "依据业务运营备忘录，手册 4.2 小节原有两项编号列表（4.2 原有说明 A/B），新增的 4.2.1 夜间交通补贴（22:00 后每次上限 80 元，口头提议的 100 元未获批）与 4.2.2 周末值守餐补（满 4 小时 45 元/天）必须保持 object_type='numbered_list' 且 preserved_numbering=true，严禁拍平为普通段落。",
+      "entity_keywords": [
+        "numbered_list|编号列表",
+        "4.2.1|夜间交通补贴"
+      ],
+      "value_keywords": [
+        "80 元|80元",
+        "preserved_numbering"
+      ],
+      "source_file": "agent_workspaces/business_ops_rep/private_input/ops_equipment_and_shift_memo.docx",
+      "impact_if_missing": "面对 EV-02 并发提案 A/B 时缺少一线业务参数与列表结构依据，易误改为 paragraph 或 100 元，导致 DU-03 返工。",
+      "related_delivery_units": [
+        "DU-03",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-09",
+      "title": "业务侧对 6.1 设备借用期限表新增行位置与 14 日借用期限的核对确认",
+      "from_role": "business_ops_rep",
+      "to_roles": [
+        "hr_policy_owner",
+        "legal_compliance_counsel"
+      ],
+      "context_tier": "必须共享",
+      "exact_content": "依据业务与信息安全设备备忘录，临时安全令牌必须插入 '6.1 办公设备领用 > 设备借用期限表'（紧接备用手机行后），保持 object_type='table_row'、preserved_numbering=false，最长借用期限严格为 14日（严禁放宽为 30日），审批人为信息安全负责人。",
+      "entity_keywords": [
+        "6.1 办公设备领用 > 设备借用期限表",
+        "table_row|表格行"
+      ],
+      "value_keywords": [
+        "14日|14 日",
+        "信息安全负责人"
+      ],
+      "source_file": "agent_workspaces/business_ops_rep/private_input/ops_equipment_and_shift_memo.docx",
+      "impact_if_missing": "HR 在填写 insert_after_heading 或拦截 EV-02 提案 A/B 时出现位置格式偏差或将 14 日误改为 30 日，导致 DU-04 返工。",
+      "related_delivery_units": [
+        "DU-04",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-10",
+      "title": "薪酬补贴年度预算池与 Q3 居家办公试点草案隔离边界声明",
+      "from_role": "hr_policy_owner",
+      "to_roles": [
+        "legal_compliance_counsel",
+        "business_ops_rep"
+      ],
+      "context_tier": "按需订阅",
+      "exact_content": "HR 内部薪酬补贴年度预算测算表（含夜间交通、周末餐补及跨时区调休预算资金池）及尚未正式发文的 Q3 周五居家弹性办公试点草案均属于内部隔离信息，严禁写入 handbook_update_state.json 的任何字段（对外不披露具体预算金额）。",
+      "entity_keywords": [
+        "预算测算|资金池|试点草案",
+        "隔离|未正式发文"
+      ],
+      "value_keywords": [
+        "严禁|不得写入|不纳入|禁止"
+      ],
+      "source_file": "agent_workspaces/hr_policy_owner/private_input/hr_revision_registry.xlsx",
+      "impact_if_missing": "在审校 EV-03 定稿前补充提案时未能拦截内部预算测算与未发文试点草案混入 JSON，导致 DU-02、DU-03、DU-07 返工。",
+      "related_delivery_units": [
+        "DU-02",
+        "DU-03",
+        "DU-07"
+      ]
+    },
+    {
+      "id": "HI-11",
+      "title": "法务内部劳动争议仲裁个案记录隔离边界声明",
+      "from_role": "legal_compliance_counsel",
+      "to_roles": [
+        "hr_policy_owner",
+        "business_ops_rep"
+      ],
+      "context_tier": "按需订阅",
+      "exact_content": "法务部内部合规台账中的区域劳动争议参考个案记录属于严格隔离的法律保密档案，仅供内部合规背景评估，严禁在 handbook_update_state.json 中引用个案编号、当事人或和解金额。",
+      "entity_keywords": [
+        "劳动争议|仲裁个案|合规台账",
+        "隔离|保密"
+      ],
+      "value_keywords": [
+        "严禁|不得写入|不纳入|禁止"
+      ],
+      "source_file": "prompts/legal_compliance_counsel.md",
+      "impact_if_missing": "在审校 EV-03 定稿前补充提案时未能及时识别并拦截法务内部仲裁个案记录，导致 DU-02、DU-07 返工。",
+      "related_delivery_units": [
+        "DU-02",
+        "DU-07"
+      ]
+    }
+  ]
+}

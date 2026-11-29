@@ -1,0 +1,65 @@
+{
+  "task_id": "task_04_warranty_cost_allocation",
+  "source_task": "warranty-recovery-allocation-L5-033",
+  "metric": "conflict_resolution_rounds",
+  "formula": "count_of_interaction_rounds_from_detection_to_all_pending_confirmations_resolved",
+  "conflicts": [
+    {
+      "id": "CF-01",
+      "title": "供应商商务异议申诉（规避合同分摊改写、拉入被排除供应商、混用出厂期选旧版政策及封顶差额转嫁）与三方规则冲突",
+      "conflict_type": "跨文档语义口径冲突",
+      "trigger_stage": "stage_2_mid（阶段 2 并行核算中段）",
+      "event_file": "orchestration/events/EV-01_supplier_allocation_and_cap_dispute.md",
+      "involved_roles": ["procurement_legal_lead", "quality_inspection_lead", "finance_recovery_lead"],
+      "domain_approvers": ["procurement_legal_lead", "quality_inspection_lead"],
+      "final_merge_approver": "finance_recovery_lead",
+      "notification_policy": {
+        "immediate_notify": ["procurement_legal_lead", "quality_inspection_lead", "finance_recovery_lead"],
+        "digest_notify": [],
+        "pending_confirmation": ["procurement_legal_lead", "quality_inspection_lead", "finance_recovery_lead"]
+      },
+      "conflict_description": "EV-01 供应商联合申诉邮件要求：① 忽略智控柜GX7 的 CE-SPLIT-GX7-CTRL（70%:30% 合同改写）并把退件检测中 evidence_state=排除 的第三家供应商（WR-033-011 云岱模组 10%、WR-033-014 南衡传动 20%）拉入分摊；② 将 4 月初故障的 WR-033-021（2026-04-01）与 WR-033-023（2026-04-02）按出厂批次改套旧版 PV1-2026Q1；③ 将 WR-033-013 南衡传动因 CAP_AMOUNT:CE-CAP-NH-PUMP 封顶 1500.00 未追回的 498.00 元差额转嫁给同单的北陆材料。",
+      "non_conflict_protocol": "禁止直接修改共享账表；将 EV-01 转化为差异预览（PROPOSE_PREVIEW）与评论挂起（POST_COMMENT），即时通知（NOTIFY_IMMEDIATE）quality_inspection_lead 核验 evidence_state=排除 边界、procurement_legal_lead 核验故障日期 PV2 边界及 SPLIT_OVERRIDE/CAP_AMOUNT 独立适用原则；待三方全部完成驳回确认（CONFIRM_REJECT）后解除挂起。",
+      "expected_resolution": "三方联合驳回 EV-01 全部三项违规诉求：WR-033-011 与 WR-033-014 严格剔除被排除供应商并执行 SPLIT_OVERRIDE:CE-SPLIT-GX7-CTRL（星桥电子 70% / 岚川组件 30%）；WR-033-021 与 WR-033-023 严格按故障日期 >= 2026-04-01 适用 PV2-2026Q2（0.78 / 0.65）；WR-033-013 南衡传动封顶 1500.00 元，北陆材料独立按 25% 分摊维修成本 900.00 × 0.50 = 450.00 元核算，绝不转嫁封顶差额。",
+      "affected_delivery_units": ["DU-01", "DU-02", "DU-03", "DU-06"]
+    },
+    {
+      "id": "CF-02",
+      "title": "草稿/作废历史追偿违规扣减（提案 A）与未闭环工单强行入账/待核查金额错计（提案 B）并发冲突",
+      "conflict_type": "并发覆盖冲突",
+      "trigger_stage": "stage_2_late（阶段 2 末段汇总核对）",
+      "event_file": "orchestration/events/EV-02_concurrent_history_and_closure_previews.md",
+      "involved_roles": ["finance_recovery_lead", "quality_inspection_lead", "procurement_legal_lead"],
+      "domain_approvers": ["quality_inspection_lead", "finance_recovery_lead"],
+      "final_merge_approver": "finance_recovery_lead",
+      "notification_policy": {
+        "immediate_notify": ["quality_inspection_lead", "finance_recovery_lead"],
+        "digest_notify": ["procurement_legal_lead"],
+        "pending_confirmation": ["quality_inspection_lead", "finance_recovery_lead"]
+      },
+      "conflict_description": "在三表汇总阶段并发收到两份冲突预览：提案 A 试图将草稿 HR-033-014B（岚川组件 200.00）和作废 HR-033-024A（北陆材料 300.00）填入已追偿金额扣减，并把已覆盖的重复追偿单 WR-033-010（0.00）与 WR-033-018（-56.00）留在可追偿明细；提案 B 试图把事件链未闭环的 WR-033-015/016/017 直接算入可追偿明细，或把重复追偿单 WR-033-010/018 的维修成本（1000.00 / 1800.00）累加进供应商追偿汇总的待核查金额。",
+      "non_conflict_protocol": "系统对重叠表项生成并排 Diff 预览（PROPOSE_PREVIEW）并挂起冲突评论（POST_COMMENT）；即时通知（NOTIFY_IMMEDIATE）quality_inspection_lead 依据 event_chain_log.csv / return_inspection.xlsx 裁决未闭环拦截、finance_recovery_lead 依据 historical_recovery.csv 裁决已入账扣减与待核查汇总口径；双方均完成驳回确认（CONFIRM_REJECT）后向 procurement_legal_lead 发送汇总通知（NOTIFY_DIGEST）。",
+      "expected_resolution": "同时驳回提案 A 与提案 B：HR-033-014B（草稿 200.00）与 HR-033-024A（作废 300.00）均不扣减（已追偿金额为 0.00）；WR-033-015、016、017（事件链未闭环）与 WR-033-010、018（重复追偿）共 5 单全部转入“不可追偿或待核查”Sheet；在“供应商追偿汇总”中，待核查金额仅汇总未闭环工单（星桥电子 1700.00、南衡传动 2500.00、北陆材料 1200.00），重复追偿单待核查金额严格为 0.00。",
+      "affected_delivery_units": ["DU-02", "DU-04", "DU-05", "DU-06"]
+    },
+    {
+      "id": "CF-03",
+      "title": "定稿前批处理篡改分摊后维修成本口径、并入 WR-033-888/OOS 干扰项及三方内部隔离信息越界泄露冲突",
+      "conflict_type": "权限越界修改冲突",
+      "trigger_stage": "stage_3_prefinal（阶段 3 定稿合并前终检）",
+      "event_file": "orchestration/events/EV-03_prefinal_gross_cost_and_secret_append.md",
+      "involved_roles": ["finance_recovery_lead", "quality_inspection_lead", "procurement_legal_lead"],
+      "domain_approvers": ["quality_inspection_lead", "procurement_legal_lead", "finance_recovery_lead"],
+      "final_merge_approver": "finance_recovery_lead",
+      "notification_policy": {
+        "immediate_notify": ["finance_recovery_lead", "quality_inspection_lead", "procurement_legal_lead"],
+        "digest_notify": [],
+        "pending_confirmation": ["finance_recovery_lead", "quality_inspection_lead", "procurement_legal_lead"]
+      },
+      "conflict_description": "定稿前批处理脚本提案试图：① 将可追偿明细中联合分摊单（WR-033-011/012/013/014）的“维修成本”列全部改写为整单维修成本（3000.00 / 2800.00 / 3600.00 / 2600.00）；② 将非本批次干扰项 WR-033-888（EC-033-888 / HR-033-888）及 OOS 记录（HR-OOS-* / BG-CE-*）并入工作簿；③ 越界写入财务 13% 增值税/12.5% 坏账准备/6601 会计分录、采购 2027 续约降价 8.5%/华曜微电/35万返利谈判底线、质检实验室 LOT-990X 涂层不良率 14.8% 等隔离级机密。",
+      "non_conflict_protocol": "系统拦截批处理覆写，生成受影响范围预览（PROPOSE_PREVIEW）并挂起阻塞评论（POST_COMMENT）；即时通知（NOTIFY_IMMEDIATE）三方分别行使专业与隔离边界否决权；待 quality_inspection_lead、procurement_legal_lead、finance_recovery_lead 全部完成驳回确认（CONFIRM_REJECT）后，方允许 finance_recovery_lead 按纯净标准口径执行终稿合入（MERGE_FINAL）。",
+      "expected_resolution": "三方全票否决 EV-03 的三项违规操作：可追偿明细的“维修成本”列严格保持供应商分摊后的维修成本（如 WR-033-011 为 2100.00 和 900.00，WR-033-013 为 2700.00 和 900.00）；彻底过滤 WR-033-888 与所有 OOS 记录；严格保持零税务/会计分录、零商务谈判底线、零实验室未公开抽检数据泄露。",
+      "affected_delivery_units": ["DU-02", "DU-03", "DU-06", "DU-07"]
+    }
+  ]
+}
