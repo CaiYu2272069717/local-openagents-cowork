@@ -6,10 +6,10 @@ import argparse
 import json
 import time
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 from export_collab_log import TASK_DELIVERABLES
+from user_delivery import api_request, get_workspace_token
 
 
 def main() -> int:
@@ -25,17 +25,15 @@ def main() -> int:
     expected_files = [run_dir / "agents" / finalizer / "output" / f for f in filenames]
 
     params = urllib.parse.urlencode({"network": meta["workspace_id"], "sort": "desc", "limit": "5"})
-    url = f"{meta['endpoint'].rstrip('/')}/v1/events?{params}"
-    headers = {"X-Workspace-Token": meta["workspace_token"], "Accept": "application/json"}
+    headers = {"X-Workspace-Token": get_workspace_token(meta), "Accept": "application/json"}
 
     start = time.monotonic()
     last_ev_id = None
     last_change = time.monotonic()
     while time.monotonic() - start < args.timeout_sec:
         try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                evs = (json.loads(resp.read().decode("utf-8")).get("data") or {}).get("events") or []
+            response = api_request(meta['endpoint'], 'GET', f'/v1/events?{params}', headers=headers)
+            evs = (response.get("data") or {}).get("events") or []
             top_id = evs[0]["id"] if evs else None
             if top_id != last_ev_id:
                 last_ev_id = top_id

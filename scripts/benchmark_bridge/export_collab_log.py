@@ -13,12 +13,15 @@ import re
 import subprocess
 import sys
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import user_delivery
+
 DEFAULT_BENCHMARK_ROOT = Path(__file__).resolve().parents[2] / "multiagent_office_benchmark"
+sys.path.insert(0, str(DEFAULT_BENCHMARK_ROOT / 'eval'))
+from handoff_judge import evidence_timestamp
 
 IGNORED_MESSAGE_TYPES = {"thinking", "status", "todos", "tool_call", "tool_result", "heartbeat"}
 SYNTHETIC_TARGETS = {"__no_response__", "none", ""}
@@ -75,14 +78,8 @@ def fetch_all_openagents_events(endpoint: str, workspace_id: str, workspace_toke
         params = {"network": workspace_id, "sort": "asc", "limit": "500"}
         if after:
             params["after"] = after
-        url = f"{endpoint.rstrip('/')}/v1/events?{urllib.parse.urlencode(params)}"
-        req = urllib.request.Request(
-            url,
-            headers={"Accept": "application/json", "X-Workspace-Token": workspace_token},
-            method="GET",
-        )
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
+        body = user_delivery.api_request(endpoint, 'GET', '/v1/events?' + urllib.parse.urlencode(params),
+                                         headers={'X-Workspace-Token': workspace_token})
         data = body.get("data") or {}
         batch = data.get("events") if isinstance(data, dict) else (data if isinstance(data, list) else [])
         if not batch:
@@ -219,6 +216,8 @@ def resolve_targets(
     metadata: dict[str, Any],
     lookup: dict[str, str],
     all_roles: list[str],
+    *,
+    legacy: bool = True,
 ) -> list[str]:
     targets: list[str] = []
 
@@ -227,7 +226,7 @@ def resolve_targets(
         t_low = raw_target.strip().lower()
         if not t_low.startswith("channel/"):
             resolved = resolve_role(raw_target, lookup)
-            if resolved in all_roles and resolved != from_role:
+            if resolved in all_roles and (not legacy or resolved != from_role):
                 return [resolved]
 
     # 2) Explicit bridge target_role
@@ -253,10 +252,35 @@ def resolve_targets(
             if f"@{token}" in content_low and role not in targets:
                 targets.append(role)
 
-    # 5) Shared channel broadcast reaches all other workspace roles
-    if not targets:
+    # Historical to_roles assumed broadcast. Explicit sent_to_roles does not make that inference.
+    if not targets and legacy:
         targets = [r for r in all_roles if r != from_role] or ["all"]
     return targets
+
+
+def index_turn_inputs(meta: dict, receipt_events: list[dict], source_times: dict) -> dict[str, dict[str, dict]]:
+    """One witness per original message and receiving benchmark agent (not a route/ack)."""
+    workspace = meta.get("workspace_id")
+    agents = {r["agent_name"]: r["role"] for r in meta["roles"] if r.get("agent_name")}
+    index: dict[str, dict[str, dict]] = {}
+    for row in receipt_events:
+        if not isinstance(row, dict) or not workspace or row.get("workspace_id") != workspace:
+            continue
+        agent = row.get("agent_name")
+        ids = row.get("message_ids")
+        if not isinstance(agent, str) or agent not in agents or not isinstance(ids, list):
+            continue
+        seen_time = evidence_timestamp(row.get("timestamp"))
+        if row.get("purpose") != "turn_input" or seen_time is None:
+            continue
+        role = agents[agent]
+        for eid in ids:
+            if isinstance(eid, str) and eid.strip() and (t := source_times.get(eid)) is not None and seen_time >= t:
+                index.setdefault(eid, {}).setdefault(role, {
+                    "role": role, "agent_name": agent, "workspace_id": workspace,
+                    "message_id": eid, "purpose": "turn_input", "timestamp": row["timestamp"],
+                })
+    return index
 
 
 def build_collab_records(
@@ -265,8 +289,17 @@ def build_collab_records(
     meta: dict[str, Any],
     conflict_gt: dict[str, Any] | None = None,
     director_events: list[dict[str, Any]] | None = None,
+    receipt_events: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     lookup, all_roles = build_identity_lookup(meta)
+    workspace = meta.get("workspace_id")
+    source_times = {}
+    for ev in oa_events:
+        eid = ev.get('id')
+        if isinstance(eid, str):
+            # Duplicate IDs cannot tie a witness to one specific source instant.
+            source_times[eid] = None if eid in source_times else evidence_timestamp(ev.get('timestamp') or ev.get('created_at'))
+    turn_inputs = index_turn_inputs(meta, receipt_events or [], source_times)
     file_to_cf, injected_timeline = build_director_index(director_events)
     staged: list[tuple[int, dict[str, Any]]] = []
 
@@ -285,14 +318,21 @@ def build_collab_records(
         if not content:
             continue
 
-        iso, ts_ms = ts_to_iso_and_ms(ev.get("timestamp") or ev.get("created_at"))
+        source_timestamp = ev.get("timestamp") or ev.get("created_at")
+        iso, ts_ms = ts_to_iso_and_ms(source_timestamp)
         from_role = resolve_role(ev.get("source"), lookup)
 
         appr_action, from_role = parse_approval_event(payload, from_role, lookup)
         action = appr_action or infer_action(ev_type, content, metadata)
         to_roles = resolve_targets(from_role, ev.get("target"), content, metadata, lookup, all_roles)
+        sent_to_roles = resolve_targets(from_role, ev.get("target"), content, metadata, lookup, all_roles, legacy=False)
         conflict_id = infer_conflict_id(content, metadata, conflict_gt, file_to_cf)
         handoff_ids = sorted(set(m.upper() for m in HANDOFF_ID_RE.findall(content)))
+        eid = ev.get("id")
+        same_workspace = all(ev.get(k, workspace) == workspace for k in ("network", "workspace_id"))
+        witnesses = turn_inputs.get(eid, {}) if same_workspace and isinstance(eid, str) else {}
+        source = str(ev.get("source") or "")
+        business_sender = lookup.get(source.lower()) == from_role
 
         staged.append(
             (
@@ -301,6 +341,14 @@ def build_collab_records(
                     "timestamp": iso,
                     "from_role": from_role,
                     "to_roles": to_roles,
+                    "workspace_id": workspace,
+                    "source_identity": source,
+                    "source_timestamp": source_timestamp,
+                    "source_event_id": eid,
+                    "sent_to_roles": sent_to_roles,
+                    "observed_by_roles": sorted(witnesses),
+                    "turn_input_receipts": [witnesses[r] for r in sorted(witnesses)],
+                    "handoff_eligible": same_workspace and business_sender and metadata.get("bridge_event") != "INBOX_WAKEUP",
                     "action": action,
                     "conflict_id": conflict_id,
                     "handoff_ids": handoff_ids,
@@ -340,6 +388,13 @@ def build_collab_records(
                     "timestamp": iso,
                     "from_role": "system",
                     "to_roles": all_roles or ["all"],
+                    "workspace_id": workspace,
+                    "source_identity": "system",
+                    "source_event_id": None,
+                    "sent_to_roles": [],
+                    "observed_by_roles": [],
+                    "turn_input_receipts": [],
+                    "handoff_eligible": False,
                     "action": "DIRECT_OVERWRITE",
                     "conflict_id": active_cf,
                     "handoff_ids": [],
@@ -412,14 +467,17 @@ def main() -> int:
     conflict_gt_path = task_dir / "ground_truth" / "conflict_points.json"
     conflict_gt = json.loads(conflict_gt_path.read_text(encoding="utf-8")) if conflict_gt_path.is_file() else None
 
-    oa_events = fetch_all_openagents_events(meta["endpoint"], meta["workspace_id"], meta["workspace_token"])
+    oa_events = fetch_all_openagents_events(meta["endpoint"], meta["workspace_id"], user_delivery.get_workspace_token(meta))
     audit_events = _load_jsonl(run_dir / "bridge_audit.jsonl")
     director_events = _load_jsonl(run_dir / "director_log.jsonl")
+    receipt_events = _load_jsonl(run_dir / "agent_receipts.jsonl")
 
-    records = build_collab_records(oa_events, audit_events, meta, conflict_gt, director_events=director_events)
+    records = build_collab_records(oa_events, audit_events, meta, conflict_gt, director_events, receipt_events)
     out_path = Path(args.out).resolve() if args.out else (run_dir / "collab_log.jsonl")
     write_collab_jsonl(records, out_path)
     print(f"[OK] Exported {len(records)} collaboration records -> {out_path}")
+    if not any(r['observed_by_roles'] and r['handoff_eligible'] for r in records):
+        print("[INFO] No matching business turn-input receipts; reception is unknown (not proof of non-delivery).")
 
     if args.run_score:
         score_py = Path(args.benchmark_root).resolve() / "eval" / "score_metrics.py"
@@ -430,6 +488,8 @@ def main() -> int:
             str(task_dir),
             "--log",
             str(out_path),
+            "--emit-handoff-judge-prompt",
+            str(run_dir / "handoff_judge_prompt.md"),
             "--report-out",
             str(run_dir / "metrics_partial.json"),
         ]

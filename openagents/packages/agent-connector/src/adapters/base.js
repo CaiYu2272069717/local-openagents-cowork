@@ -196,6 +196,12 @@ class BaseAdapter {
     this.agentName = agentName;
     this.endpoint = endpoint || DEFAULT_ENDPOINT;
     this.agentEnv = agentEnv || process.env;
+    // Receipt output is a connector setting, not part of the agent CLI's input.
+    if (this.agentEnv.OPENAGENTS_BENCHMARK_RECEIPTS_FILE || this.agentEnv.OPENAGENTS_BENCHMARK_WORKSPACE_ID) {
+      this.agentEnv = { ...this.agentEnv };
+      delete this.agentEnv.OPENAGENTS_BENCHMARK_RECEIPTS_FILE;
+      delete this.agentEnv.OPENAGENTS_BENCHMARK_WORKSPACE_ID;
+    }
     this.agentType = agentType;
     this.workingDir = workingDir || undefined;
     // Optional callback the daemon supplies to surface live runtime/connectivity
@@ -263,6 +269,13 @@ class BaseAdapter {
     this._channelRunGeneration = {};
     this._channelRequestContent = {};
     this._channelTriggerId = {};
+    // Local daemon launch configuration only (not workspace or agent settings).
+    const receiptsFile = process.env.OPENAGENTS_BENCHMARK_RECEIPTS_FILE;
+    if (workspaceId && process.env.OPENAGENTS_BENCHMARK_WORKSPACE_ID === workspaceId && agentName
+        && receiptsFile && path.isAbsolute(receiptsFile) && path.basename(receiptsFile) === 'agent_receipts.jsonl') {
+      this._benchmarkFile = receiptsFile;
+      this._benchmarkTurns = new Map();
+    }
     // Channels a user stopped whose next turn has not started yet. Everything
     // the send* helpers would post there is dropped: output a killed run was
     // still flushing lands after the stop notice otherwise, and the workspace
@@ -1688,6 +1701,8 @@ class BaseAdapter {
     while (next) {
       const current = next;
       const generation = generationOf(current);
+      const inputIds = this._benchmarkTurns && typeof current.messageId === 'string' && current.messageId.trim()
+        && ['chat', 'text'].includes(current.messageType || 'chat') ? [] : null;
       try {
         if (!first && current._queueId && generation === this._stopGenerationFor(channel)) {
           try { await this.sendStatus(channel, 'processing queued message', { queue_id: current._queueId, queue_status: 'processed' }); } catch {}
@@ -1697,7 +1712,7 @@ class BaseAdapter {
         this._channelRequestContent[channel] = current.originalContent ?? current.content;
         if (channel && !channel.startsWith('dm:') && current.messageId
             && typeof this.client?.getRecentMessages === 'function') {
-          await this._applyThreadHistory(channel, current);
+          await this._applyThreadHistory(channel, current, inputIds);
         }
         // A teammate's request runs under the owner-reviewed shared
         // instructions (v1.1 M4); the block is prepended to the message.
@@ -1716,6 +1731,14 @@ class BaseAdapter {
           this._stopNoticeSent.delete(channel);
           this._stoppingChannels.delete(channel);
           this._channelTriggerId[channel] = current.messageId || null;
+          if (inputIds) {
+            const original = this._channelRequestContent[channel];
+            const prepared = typeof current.content === 'string' ? current.content.trim() : '';
+            if (typeof original === 'string' && original.trim() && prepared.endsWith(original.trim())) {
+              inputIds.push(current.messageId);
+            }
+            if (inputIds.length && prepared) this._benchmarkTurns.set(channel, { prepared, inputIds });
+          }
           if (this._isRestrictedTurn(current)) {
             if (!this.supportsGuestRuns) {
               await this.sendResponse(channel, GUEST_DECLINED_TEXT);
@@ -1741,6 +1764,7 @@ class BaseAdapter {
       delete this._channelRunGeneration[channel];
       delete this._channelRequestContent[channel];
       delete this._channelTriggerId[channel];
+      this._benchmarkTurns?.delete(channel);
       first = false;
 
       const queue = this._channelQueues[channel];
@@ -1839,7 +1863,7 @@ class BaseAdapter {
     return true;
   }
 
-  async _applyThreadHistory(channel, msg) {
+  async _applyThreadHistory(channel, msg, inputIds) {
     // DMs have separate peer sessions. Synthetic nudges have no event boundary.
     if (!channel || channel.startsWith('dm:') || !msg.messageId || msg._threadHistoryApplied) return;
     if (typeof this.client?.getRecentMessages !== 'function') return;
@@ -1847,14 +1871,40 @@ class BaseAdapter {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 100, {
         before: msg.messageId, timeout: 5000, throwOnError: true,
       });
-      const block = buildThreadHistory(messages, channel, msg);
+      const renderedIds = inputIds ? [] : null;
+      const block = buildThreadHistory(messages, channel, msg, renderedIds);
       if (!block) return;
       if (msg.originalContent === undefined) msg.originalContent = msg.content;
       msg.content = block + (msg.content || '');
       msg._threadHistoryApplied = true;
+      if (inputIds) inputIds.push(...renderedIds); // commit only after the whole block was applied
     } catch (e) {
       this._log(`Recent thread history unavailable for ${channel}: ${e.message}`);
     }
+  }
+
+  /** Called with the actual user input at a transport handoff. Capture THIS
+   * turn before the I/O; a delayed acknowledgement must not credit the next
+   * queued message. Preparing a prompt alone (or failing to write it) is not
+   * a receipt. This measures connector delivery, not model attention. */
+  _benchmarkInputAck(channel, prompt) {
+    const turn = this._benchmarkTurns?.get(channel);
+    if (!turn || turn.recorded || typeof prompt !== 'string' || !prompt.includes(turn.prepared)) return undefined;
+    return (error) => {
+      if (error || turn.recorded) return;
+      try {
+        fs.appendFileSync(this._benchmarkFile, JSON.stringify({
+          workspace_id: this.workspaceId, agent_name: this.agentName, message_ids: turn.inputIds,
+          purpose: 'turn_input', timestamp: new Date().toISOString(),
+        }) + '\n', { mode: 0o600 });
+        turn.recorded = true;
+      } catch {
+        if (!this._warnedBenchmarkWrite) {
+          this._warnedBenchmarkWrite = true;
+          this._log('Benchmark turn-input receipt could not be written; coverage is incomplete.', 'warn');
+        }
+      }
+    };
   }
 
   // ------------------------------------------------------------------

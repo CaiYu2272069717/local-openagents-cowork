@@ -8,7 +8,7 @@
 
 - ✅ **OpenAgents 彻底本地离线化**：解除 Firebase / `openagents.org` 登录与邀请强绑定，支持同机多浏览器登录不同角色账号协作；支持 Docker PostgreSQL 16 与零 Docker SQLite 自动回退；默认监听 `127.0.0.1` 并自动生成随机 JWT 密钥。
 - ✅ **本地异构 Agent 接入与真实 Office 文件读写**：通过原生 `agent-connector`（`agn`）按角色物理隔离挂载工作目录，支持并发连接 `codex` / `opencode` / `antigravity` / `claude` 等本地 CLI；扩展 `response-artifacts.js` 支持 `.pptx/.xlsx/.docx/.pdf/.json/.csv/.txt`（上限 20 MiB）自动回传到频道。
-- ✅ **5 题基准任务集与全自动实验闭环**：打通 `setup_benchmark_run.py`（自动建 Workspace/账号/共享频道与隔离 `ROLE_BRIEF.md`）→ `run_director.py watch`（中途冲突事件投喂）→ `inbox_wakeup_bridge.py`（`inbox/` 自动唤醒与共享区覆写审计）→ `stop_benchmark_run.py`（优雅停止并清理残留状态）→ `export_collab_log.py` + `score_metrics.py`（三指标自动出分）。
+- **5 题基准任务集与实验链路**：脚本配置角色简报、以对应用户身份投递消息、导出协作日志并计算冲突轮次；交接语义和返工率分别由独立裁判评估。现有冲突设计、投喂时序及冲突评分保持不变。
 - ✅ **Task 01 全链路实测跑通**：3 路本地 Codex CLI（`gpt-6.2-sol`）并发协作 31 轮，真实产出可打开的 11 页修订版 PPTX（`29.7 KB`），完整测出三项核心指标（样本文件已脱敏归档于 `sample_results/task01_codex_run1/`）。
 
 ---
@@ -43,7 +43,7 @@ local-openagents-cowork/
 
 ## 三、Task 01（3×Codex `gpt-6.2-sol` Baseline）实测样例结果
 
-完整产物与日志见 [`sample_results/task01_codex_run1/`](sample_results/task01_codex_run1/)：
+完整产物与日志见 [`sample_results/task01_codex_run1/`](sample_results/task01_codex_run1/)。本表是旧版历史跑分，没有 Agent 接收凭证；交接分为关键词诊断值，不能当作新版语义分或与之直接比较。
 
 | 核心指标 | 实测值 | 说明 |
 |---|---:|---|

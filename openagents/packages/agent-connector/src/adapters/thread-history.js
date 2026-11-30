@@ -9,7 +9,7 @@ function speaker(msg) {
 }
 
 /** A bounded, chronological transcript. Old chat is evidence, not a new task. */
-function buildThreadHistory(messages, channel, current) {
+function buildThreadHistory(messages, channel, current, includedTextIds) {
   const seen = new Set([current.messageId].filter(Boolean));
   const cutoff = Date.parse(current.createdAt || '');
   const eligible = (messages || []).filter((msg) => {
@@ -35,6 +35,13 @@ function buildThreadHistory(messages, channel, current) {
     const line = JSON.stringify(item);
     if (line.length + 1 > remaining) break;
     lines.unshift(line);
+    // The evaluator joins on the full original wording. A partial prefix or
+    // attachment metadata alone is not evidence for the entire event text.
+    if (includedTextIds && typeof msg.messageId === 'string' && msg.messageId.trim()
+        && typeof msg.content === 'string' && (msg.originalContent === undefined || msg.originalContent === raw)
+        && raw.length <= MAX_MESSAGE_CHARS && raw.trim()) {
+      includedTextIds.unshift(msg.messageId);
+    }
     remaining -= line.length + 1;
   }
   if (!lines.length) return '';

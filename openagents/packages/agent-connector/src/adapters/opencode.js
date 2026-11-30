@@ -1240,7 +1240,7 @@ class OpenCodeAdapter extends BaseAdapter {
       if (proc.stdin) {
         proc.stdin.on('error', () => {});
         try {
-          proc.stdin.write(fullPrompt, 'utf-8');
+          proc.stdin.write(fullPrompt, 'utf-8', this._benchmarkInputAck(msgChannel, fullPrompt));
           proc.stdin.end();
         } catch { /* child gone — the exit/error handler reports it */ }
       }
@@ -1423,10 +1423,12 @@ class OpenCodeAdapter extends BaseAdapter {
       this._log(`CLI (warm server): message to session ${sid}`);
       let res;
       try {
+        const inputAck = this._benchmarkInputAck(msgChannel, fullPrompt);
         res = await server.request('POST', `/session/${encodeURIComponent(sid)}/message`, {
           model: { providerID: model.slice(0, slash), modelID: model.slice(slash + 1) },
           parts: [{ type: 'text', text: fullPrompt }],
         });
+        inputAck?.();
       } catch (e) {
         if (!emitted.size && !stopping() && !timedOut) {
           // Nothing happened yet: an unknown session, or a server in trouble.

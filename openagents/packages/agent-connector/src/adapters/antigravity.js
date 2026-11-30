@@ -262,7 +262,10 @@ class AntigravityAdapter extends BaseAdapter {
         let stoppedAfterResult = false;
         if (stdinPrompt && proc.stdin) {
           proc.stdin.on('error', () => {});
-          proc.stdin.end(agyStdinMessage(stdinPrompt));
+          proc.stdin.end(agyStdinMessage(stdinPrompt), 'utf8', this._benchmarkInputAck(msgChannel, stdinPrompt));
+        } else if (!stdinPrompt && cmd[1] === '-p') {
+          const inputAck = this._benchmarkInputAck(msgChannel, cmd[2]);
+          if (inputAck) proc.once('spawn', inputAck);
         }
 
         const run = new AgyRunState();

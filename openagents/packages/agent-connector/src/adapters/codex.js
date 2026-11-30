@@ -700,7 +700,7 @@ class CodexAdapter extends BaseAdapter {
       }
 
       if (proc.stdin) {
-        proc.stdin.write(prompt || '', 'utf-8');
+        proc.stdin.write(prompt || '', 'utf-8', this._benchmarkInputAck(msgChannel, prompt));
         proc.stdin.end();
       }
 
@@ -1286,6 +1286,7 @@ class CodexAdapter extends BaseAdapter {
       };
 
       this._log(`Direct API request started, model ${this._directModel || 'gpt-4o'} to ${parsed.host}${parsed.pathname}`);
+      const inputAck = this._benchmarkInputAck(channel, userMessage);
       const req = mod.request(parsed, {
         method: 'POST',
         headers: {
@@ -1307,6 +1308,7 @@ class CodexAdapter extends BaseAdapter {
           return;
         }
 
+        inputAck?.(); // the completion endpoint accepted this request
         reply = { text: '', reasoning: '', toolArgs: '', error: '', finishReason: '' };
         let streamed = false;
         let body = ''; // the raw response, kept until it turns out to be an SSE stream

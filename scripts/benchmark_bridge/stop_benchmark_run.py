@@ -7,9 +7,10 @@ import json
 import re
 import subprocess
 import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Any
+
+from user_delivery import api_request, get_workspace_token
 
 TERMINAL_STATUS_RE = re.compile(r"stopped|stopping failed", re.IGNORECASE)
 WORKING_MESSAGE_TYPES = {"status", "thinking", "loading"}
@@ -30,14 +31,7 @@ def find_dangling_working_source(latest_events_desc: list[dict[str, Any]]) -> st
 
 
 def _api(endpoint: str, method: str, path: str, token: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    url = endpoint.rstrip("/") + path
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
-    headers = {"Accept": "application/json", "X-Workspace-Token": token}
-    if body is not None:
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    return api_request(endpoint, method, path, payload=payload, headers={"X-Workspace-Token": token})
 
 
 def main() -> int:
@@ -50,7 +44,7 @@ def main() -> int:
     meta = json.loads((run_dir / "openagents_run.json").read_text(encoding="utf-8"))
     endpoint = meta["endpoint"]
     ws_id = meta["workspace_id"]
-    token = meta["workspace_token"]
+    token = get_workspace_token(meta)
     channel = meta["channel_name"]
 
     # 1) Send workspace.agent.control stop to each role agent in the channel

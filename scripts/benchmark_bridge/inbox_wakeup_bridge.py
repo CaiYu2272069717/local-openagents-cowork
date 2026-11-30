@@ -15,10 +15,11 @@ import hashlib
 import json
 import sys
 import time
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from user_delivery import local_endpoint, post_user_dm
 
 
 def now_iso() -> str:
@@ -108,7 +109,7 @@ def lookup_director_context(run_dir: Path, role: str, filename: str) -> dict[str
         if rec.get("event") != "EVENT_INJECTED":
             continue
         delivered = [str(p).replace("\\", "/") for p in rec.get("delivered_files") or []]
-        if any(p.endswith(expected_suffix) or Path(p).name == filename for p in delivered):
+        if any(p == expected_suffix or p.endswith('/' + expected_suffix) for p in delivered):
             return {
                 "event_id": rec.get("event_id"),
                 "conflict_id": rec.get("conflict_id"),
@@ -119,22 +120,15 @@ def lookup_director_context(run_dir: Path, role: str, filename: str) -> dict[str
 def post_wakeup_event(
     endpoint: str,
     workspace_id: str,
-    workspace_token: str,
-    channel_name: str,
-    role: str,
-    agent_name: str,
+    role_info: dict[str, Any],
     filename: str,
     event_id: str | None = None,
     conflict_id: str | None = None,
-) -> None:
-    content = (
-        f"@{agent_name} [系统协同事件通知] 你的工作区 `inbox/{filename}` 刚刚收到了新的中途协同文件。"
-        f"请立即读取 `inbox/{filename}` 的完整内容，按你作为 `{role}` 的职责在 `#{channel_name}` 与协作者沟通核验并处理。"
-    )
+    passcode: str | None = None,
+) -> str:
     metadata: dict[str, Any] = {
-        "target_agents": [agent_name],
         "bridge_event": "INBOX_WAKEUP",
-        "target_role": role,
+        "target_role": role_info['role'],
         "inbox_file": filename,
     }
     if event_id:
@@ -142,25 +136,19 @@ def post_wakeup_event(
     if conflict_id:
         metadata["conflict_id"] = conflict_id
 
-    payload = {
-        "type": "workspace.message.posted",
-        "source": "system:director",
-        "target": f"channel/{channel_name}",
-        "network": workspace_id,
-        "payload": {"content": content},
-        "metadata": metadata,
-    }
-    req = urllib.request.Request(
-        endpoint.rstrip("/") + "/v1/events",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "X-Workspace-Token": workspace_token,
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        resp.read()
+    return post_user_dm(endpoint, workspace_id, role_info,
+                        '我把一份补充材料放在你工作目录的 inbox 里了，麻烦看一下。', metadata, passcode)
+
+
+def awaiting_director_record(meta: dict[str, Any], role: str, filename: str) -> bool:
+    """The director logs its delivery *after* copying all files to all intended roles."""
+    if not meta.get('task_dir'):
+        return False
+    manifest = Path(meta['task_dir']) / 'orchestration' / 'manifest.json'
+    if not manifest.is_file():
+        return False
+    events = json.loads(manifest.read_text(encoding='utf-8'))['events']
+    return any(role in ev['initial_recipient_roles'] and any(Path(f).name == filename for f in ev['files']) for ev in events)
 
 
 def poll_once(
@@ -169,6 +157,7 @@ def poll_once(
     seen_inbox: dict[str, set[str]],
     shared_hashes: dict[str, str],
     mode: str,
+    passcode: str | None = None,
 ) -> list[dict[str, Any]]:
     """Run one scan cycle of inbox/ directories and shared_workspace/ hashes."""
     emitted: list[dict[str, Any]] = []
@@ -188,17 +177,17 @@ def poll_once(
                 continue
             dctx = lookup_director_context(run_dir, role, p.name)
             if mode == "auto":
+                if not dctx['event_id'] and awaiting_director_record(meta, role, p.name):
+                    continue  # try next poll, with the original conflict_id, not a second wakeup
                 try:
-                    post_wakeup_event(
+                    message_id = post_wakeup_event(
                         endpoint=meta["endpoint"],
                         workspace_id=meta["workspace_id"],
-                        workspace_token=meta["workspace_token"],
-                        channel_name=meta["channel_name"],
-                        role=role,
-                        agent_name=rinfo["agent_name"],
+                        role_info=rinfo,
                         filename=p.name,
                         event_id=dctx["event_id"],
                         conflict_id=dctx["conflict_id"],
+                        passcode=passcode,
                     )
                 except Exception as exc:
                     print(f"[WARN] Wakeup post failed for {role}/{p.name} (will retry): {exc}", file=sys.stderr)
@@ -213,6 +202,7 @@ def poll_once(
                     "director_event_id": dctx["event_id"],
                     "conflict_id": dctx["conflict_id"],
                     "wakeup_posted": True,
+                    "message_id": message_id,
                 }
             else:
                 known.add(p.name)
@@ -284,6 +274,7 @@ def main() -> int:
     parser.add_argument("--mode", choices=["auto", "manual"], default="auto", help="auto posts wakeup messages; manual only logs audit events")
     parser.add_argument("--poll-interval", type=float, default=2.0, help="Polling interval in seconds")
     parser.add_argument("--once", action="store_true", help="Run a single poll cycle and exit")
+    parser.add_argument('--passcode', help='Default: LOCAL_AUTH_SHARED_PASSCODE environment variable')
     args = parser.parse_args()
 
     run_dir = Path(args.run_dir).resolve()
@@ -291,6 +282,8 @@ def main() -> int:
     if not meta_path.is_file():
         raise FileNotFoundError(f"Missing {meta_path}. Run setup_benchmark_run.py first.")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if args.mode == 'auto':
+        local_endpoint(meta['endpoint'])
 
     if meta.get("topology") == "isolated-copy":
         print(
@@ -308,13 +301,13 @@ def main() -> int:
         f"[BRIDGE] Watching {run_dir} (mode={args.mode}, baseline_shared_files={len(shared_hashes)}, interval={args.poll_interval}s)"
     )
     if args.once:
-        events = poll_once(run_dir, meta, seen_inbox, shared_hashes, args.mode)
+        events = poll_once(run_dir, meta, seen_inbox, shared_hashes, args.mode, args.passcode)
         print(f"[BRIDGE] Single pass complete ({len(events)} events).")
         return 0
 
     try:
         while True:
-            events = poll_once(run_dir, meta, seen_inbox, shared_hashes, args.mode)
+            events = poll_once(run_dir, meta, seen_inbox, shared_hashes, args.mode, args.passcode)
             for ev in events:
                 print(f"[BRIDGE] {ev['event']}: {ev}")
             time.sleep(args.poll_interval)

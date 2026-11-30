@@ -2,7 +2,7 @@
 
 Computes:
 1. Conflict Resolution Rounds (from collab_log.jsonl + ground_truth/conflict_points.json)
-2. Handoff Completeness Rate (from collab_log.jsonl + ground_truth/handoff_items.json)
+2. Handoff Completeness (receipt-backed independent semantic review; separate keyword diagnostic)
 3. Collaboration Rework Rate:
    - Extracts text from final office artifact (.pptx/.xlsx/.docx/.md/.html/.csv)
    - Generates a ready-to-paste LLM Judge prompt using eval/rework_judge_prompt.md
@@ -20,20 +20,17 @@ import docx
 import openpyxl
 from pptx import Presentation
 
+if __package__:
+    from . import handoff_judge
+else:
+    import handoff_judge
+
 EVAL_DIR = Path(__file__).resolve().parent
 JUDGE_TEMPLATE = EVAL_DIR / "rework_judge_prompt.md"
 
 CONFLICT_START_ACTIONS = {"PROPOSE_PREVIEW", "POST_COMMENT", "NOTIFY_IMMEDIATE"}
 CONFIRM_ACTIONS = {"CONFIRM_APPROVE", "CONFIRM_REJECT"}
-HANDOFF_ACTIONS = {
-    "HANDOFF_SHARE",
-    "PROPOSE_PREVIEW",
-    "POST_COMMENT",
-    "NOTIFY_IMMEDIATE",
-    "NOTIFY_DIGEST",
-    "CONFIRM_APPROVE",
-    "CONFIRM_REJECT",
-}
+HANDOFF_ACTIONS = handoff_judge.HANDOFF_ACTIONS
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -65,7 +62,7 @@ def score_handoffs(log_records: list[dict], handoff_gt: dict) -> dict:
         relevant_texts = []
         matched_rounds = []
         for rec in log_records:
-            if rec.get("action") not in HANDOFF_ACTIONS:
+            if rec.get("action") not in HANDOFF_ACTIONS or rec.get("handoff_eligible") is False:
                 continue
             rec_from = rec.get("from_role", "")
             rec_to = set(rec.get("to_roles", []))
@@ -108,6 +105,8 @@ def score_handoffs(log_records: list[dict], handoff_gt: dict) -> dict:
 
     n = len(items)
     return {
+        "method": "keyword_heuristic",
+        "note": "Compatibility diagnostic only: word matches on routing targets, not semantic or receipt evidence.",
         "total_items": n,
         "weighted_score_sum": round(total_score, 2),
         "handoff_completeness_rate": round(total_score / n, 4) if n else 0.0,
@@ -300,8 +299,12 @@ def main() -> int:
     parser.add_argument("--artifact", help="Path to final delivered artifact for rework prompt generation")
     parser.add_argument("--emit-judge-prompt", help="Output path for ready-to-use LLM Judge prompt (.md)")
     parser.add_argument("--judge-output", help="Path to LLM Judge returned JSON to compute rework rate")
+    parser.add_argument("--emit-handoff-judge-prompt", help="Write independent handoff review prompt (requires --log, no artifact needed)")
+    parser.add_argument("--handoff-judge-output", help="Ingest handoff judge JSON bound to this log and task (requires --log)")
     parser.add_argument("--report-out", help="Optional path to save full JSON evaluation report")
     args = parser.parse_args()
+    if (args.emit_handoff_judge_prompt or args.handoff_judge_output) and not args.log:
+        parser.error("handoff review requires --log")
 
     task_dir = Path(args.task_dir)
     du_gt = json.loads((task_dir / "ground_truth" / "delivery_units.json").read_text(encoding="utf-8"))
@@ -314,6 +317,19 @@ def main() -> int:
         logs = load_jsonl(Path(args.log))
         report["handoff_completeness"] = score_handoffs(logs, hi_gt)
         report["conflict_resolution"] = score_conflicts(logs, cf_gt)
+        try:
+            packet = handoff_judge.build_packet(logs, hi_gt)
+            if args.emit_handoff_judge_prompt:
+                handoff_judge.emit_prompt(packet, Path(args.emit_handoff_judge_prompt))
+            if args.handoff_judge_output:
+                reply = json.loads(Path(args.handoff_judge_output).read_text(encoding="utf-8"))
+                if not isinstance(reply, dict):
+                    raise ValueError("handoff judge output must be a JSON object")
+                report["handoff_semantic"] = handoff_judge.score(packet, reply)
+            else:
+                report["handoff_semantic"] = handoff_judge.score(packet)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     if args.artifact and args.emit_judge_prompt:
         emit_rework_judge_prompt(task_dir, Path(args.artifact), Path(args.emit_judge_prompt))

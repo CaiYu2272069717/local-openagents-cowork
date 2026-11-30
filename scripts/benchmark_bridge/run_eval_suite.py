@@ -23,7 +23,9 @@ def load_best_metrics(run_dir: Path, prefer_fresh_partial: bool = False) -> dict
 
 
 def extract_summary_row(run_name: str, meta: dict[str, Any], metrics: dict[str, Any]) -> dict[str, Any]:
-    hc = metrics.get("handoff_completeness", {})
+    hc = metrics.get("handoff_semantic", {})
+    status = hc.get("status", "legacy_keyword_only" if "handoff_completeness" in metrics else "unavailable")
+    scored = hc.get("method") == "semantic_judge" and status == "scored"
     cr = metrics.get("conflict_resolution", {})
     rw = metrics.get("collaboration_rework", {})
     rework_val = rw.get("collaboration_rework_rate", "PENDING_JUDGE")
@@ -33,8 +35,12 @@ def extract_summary_row(run_name: str, meta: dict[str, Any], metrics: dict[str, 
         "rework_rate": rework_val,
         "avg_conflict_rounds": cr.get("average_resolution_rounds", "N/A"),
         "resolved_conflicts": f"{cr.get('resolved_count', 0)}/{cr.get('total_conflicts', 0)}",
-        "handoff_rate": hc.get("handoff_completeness_rate", 0.0),
-        "handoff_strict": hc.get("strict_binary_rate", 0.0),
+        "handoff_rate": hc.get("handoff_completeness_rate") if scored else None,
+        "handoff_strict": hc.get("strict_binary_rate") if scored else None,
+        "handoff_status": status,
+        "handoff_coverage": f"{hc.get('scored_items', 0)}/{hc.get('total_items', '?')}",
+        "unknown_recipients": hc.get("unknown_recipients"),
+        "receipt_status": hc.get("receipt_status"),
     }
 
 
@@ -42,7 +48,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Export and aggregate 3-metric reports across benchmark runs.")
     parser.add_argument("--runs-root", required=True, help="Directory containing per-task run folders")
     parser.add_argument("--export-fresh", action="store_true", help="Re-export collab_log.jsonl & re-score each run first")
-    parser.add_argument("--merge-judge", action="store_true", help="Merge judge_output.json into metrics_final.json when present")
+    parser.add_argument("--merge-judge", action="store_true", help="Merge available rework and/or handoff judge outputs into metrics_final.json")
     parser.add_argument("--summary-out", default="", help="Output Markdown summary path")
     parser.add_argument("--benchmark-root", default=str(DEFAULT_BENCHMARK_ROOT))
     args = parser.parse_args()
@@ -75,8 +81,9 @@ def main() -> int:
                 return res.returncode
 
         judge_json = rd / "judge_output.json"
+        handoff_json = rd / "handoff_judge_output.json"
         merged_final = False
-        if args.merge_judge and judge_json.is_file():
+        if args.merge_judge and (judge_json.is_file() or handoff_json.is_file()):
             res = subprocess.run(
                 [
                     sys.executable,
@@ -85,8 +92,8 @@ def main() -> int:
                     meta["task_dir"],
                     "--log",
                     str(rd / "collab_log.jsonl"),
-                    "--judge-output",
-                    str(judge_json),
+                    *(["--judge-output", str(judge_json)] if judge_json.is_file() else []),
+                    *(["--handoff-judge-output", str(handoff_json)] if handoff_json.is_file() else []),
                     "--report-out",
                     str(rd / "metrics_final.json"),
                 ],
@@ -105,14 +112,21 @@ def main() -> int:
     lines = [
         "# OpenAgents Baseline 五题评测汇总报告",
         "",
-        "| Run 目录 | 任务 | 协作返工率 | 冲突平均轮次 | 已解决冲突 | 交接完整率 | 严格二值通过率 |",
-        "|---|---|---:|---:|---:|---:|---:|",
+        "交接指标只展示基于接收回执的语义裁判结果。缺少回执不代表没有收到或理解；历史关键词分不作为语义分。",
+        "",
+        "| Run 目录 | 任务 | 协作返工率 | 冲突平均轮次 | 已解决冲突 | 语义交接完整率 | 严格通过率 | 语义状态（已评分项/总项） |",
+        "|---|---|---:|---:|---:|---:|---:|---|",
     ]
     for r in rows:
         rework_str = f"{r['rework_rate']:.2%}" if isinstance(r["rework_rate"], (int, float)) else str(r["rework_rate"])
         rounds_str = f"{r['avg_conflict_rounds']:.2f}" if isinstance(r["avg_conflict_rounds"], (int, float)) else str(r["avg_conflict_rounds"])
+        rate = f"{r['handoff_rate']:.2%}" if r['handoff_rate'] is not None else '—'
+        strict = f"{r['handoff_strict']:.2%}" if r['handoff_strict'] is not None else '—'
+        evidence = ('；无匹配回执' if r['receipt_status'] == 'no_matching_turn_inputs' else '')
+        if r['unknown_recipients']:
+            evidence += f"；{r['unknown_recipients']} 项接收方判断未知"
         lines.append(
-            f"| `{r['run']}` | `{r['task']}` | {rework_str} | {rounds_str} | {r['resolved_conflicts']} | {r['handoff_rate']:.2%} | {r['handoff_strict']:.2%} |"
+            f"| `{r['run']}` | `{r['task']}` | {rework_str} | {rounds_str} | {r['resolved_conflicts']} | {rate} | {strict} | {r['handoff_status']} ({r['handoff_coverage']}){evidence} |"
         )
 
     md = "\n".join(lines) + "\n"

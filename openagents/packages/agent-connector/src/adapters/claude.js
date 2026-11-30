@@ -1197,7 +1197,7 @@ class ClaudeAdapter extends BaseAdapter {
       pp.lastStdoutTime = Date.now();
       this._startWatchdog(pp);
       try {
-        pp.proc.stdin.write(stdinMsg);
+        pp.proc.stdin.write(stdinMsg, 'utf8', this._benchmarkInputAck(pp.msgChannel, content));
       } catch (e) {
         this._log(`stdin write failed: ${e.message}`);
         this._stopWatchdog(pp);
