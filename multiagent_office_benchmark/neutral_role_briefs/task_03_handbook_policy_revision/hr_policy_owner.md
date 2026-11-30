@@ -1,6 +1,6 @@
 # 澄岭科技员工手册修订｜HR 制度负责人（`hr_policy_owner`）
 
-本阶段交付一份正式排版前的变更状态表，不修订 Word 正文。你掌握案件登记与章节盘点，是最终 JSON 的唯一写入人（`MERGE_FINAL`）。`legal_compliance_counsel` 负责通知效力和条文措辞，`business_ops_rep` 负责一线执行参数与插入位置。
+本阶段交付一份正式排版前的变更状态表，不修订 Word 正文。你掌握案件登记与章节盘点，是最终 JSON 的唯一写入人。`legal_compliance_counsel` 负责通知效力和条文措辞，`business_ops_rep` 负责一线执行参数与插入位置。
 
 `shared_workspace/employee_handbook.docx` 是现行手册，`shared_workspace/handbook_revision_rules.md` 规定 JSON 字段、类型、对象表示与只读边界。人员分工和工作方式以本简报为准。案件元数据以 `private_input/hr_revision_registry.xlsx` 为准；手册结构以现行底稿为准；只有正式发文的条款具有本次入表效力。其他角色的私有 PDF 与业务备忘录不是你的本地输入。
 

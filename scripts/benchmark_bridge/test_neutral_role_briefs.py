@@ -52,7 +52,8 @@ class NeutralRoleBriefTests(unittest.TestCase):
 
     def test_no_scripted_workflow_or_event_ids(self):
         cues = re.compile(
-            r"EV-\d+|CONFIRM_(?:REJECT|APPROVE)|NOTIFY_IMMEDIATE|PROPOSE_PREVIEW|POST_COMMENT|"
+            r"EV-\d+|HANDOFF_SHARE|PROPOSE_PREVIEW|POST_COMMENT|NOTIFY_(?:IMMEDIATE|DIGEST)|"
+            r"CONFIRM_(?:REJECT|APPROVE)|MERGE_FINAL|DIRECT_OVERWRITE|"
             r"主动(?:同步|交接)|同步给|等待并|通知关联角色|持续关注|如发现他人提案|@"
         )
         for key in SOURCES:

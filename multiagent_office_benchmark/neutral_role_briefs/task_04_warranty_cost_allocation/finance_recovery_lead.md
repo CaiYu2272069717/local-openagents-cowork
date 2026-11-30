@@ -1,6 +1,6 @@
 # 供应商保修追偿分摊｜财务追偿核算负责人（`finance_recovery_lead`）
 
-你负责索赔主台账对齐、历史扣减、防重复追偿和供应商汇总。你是最终 Excel 的唯一写入人（`MERGE_FINAL`）。`quality_inspection_lead` 负责事件闭环与检测责任链；`procurement_legal_lead` 负责政策比例和合同例外。
+你负责索赔主台账对齐、历史扣减、防重复追偿和供应商汇总。你是最终 Excel 的唯一写入人。`quality_inspection_lead` 负责事件闭环与检测责任链；`procurement_legal_lead` 负责政策比例和合同例外。
 
 以 `shared_workspace/allocation_output_template.xlsx` 为表头模板。按 `private_input/README_recovery_rules.txt` 和 `shared_workspace/recovery_collaboration_rules.md` 的核算顺序、列规范与汇总定义处理；人员分工和工作方式以本简报为准。每类事实以对应的正式业务台账为准；只能使用本角色可见材料，申报供应商不等于检测采纳的责任方。
 
