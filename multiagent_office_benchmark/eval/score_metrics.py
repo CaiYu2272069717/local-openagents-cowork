@@ -22,8 +22,9 @@ import openpyxl
 from pptx import Presentation
 
 if __package__:
-    from . import handoff_judge
+    from . import conflict_judge, handoff_judge
 else:
+    import conflict_judge
     import handoff_judge
 
 EVAL_DIR = Path(__file__).resolve().parent
@@ -302,11 +303,15 @@ def main() -> int:
     parser.add_argument("--judge-output", help="Path to LLM Judge returned JSON to compute rework rate")
     parser.add_argument("--emit-handoff-judge-prompt", help="Write independent handoff review prompt (requires --log, no artifact needed)")
     parser.add_argument("--handoff-judge-output", help="Ingest handoff judge JSON bound to this log and task (requires --log)")
+    parser.add_argument("--emit-conflict-judge-prompt", help="Write independent conflict resolution review prompt (requires --log)")
+    parser.add_argument("--conflict-judge-output", help="Ingest conflict judge JSON bound to this log and task (requires --log)")
     parser.add_argument("--report-out", help="Optional path to save full JSON evaluation report")
     parser.add_argument('--emit-report-md', help='Optional path to save a human-readable Markdown evaluation report')
     args = parser.parse_args()
     if (args.emit_handoff_judge_prompt or args.handoff_judge_output) and not args.log:
         parser.error("handoff review requires --log")
+    if (args.emit_conflict_judge_prompt or args.conflict_judge_output) and not args.log:
+        parser.error("conflict review requires --log")
 
     task_dir = Path(args.task_dir)
     du_gt = json.loads((task_dir / "ground_truth" / "delivery_units.json").read_text(encoding="utf-8"))
@@ -332,6 +337,17 @@ def main() -> int:
                 report["handoff_semantic"] = handoff_judge.score(packet, reply)
             else:
                 report["handoff_semantic"] = handoff_judge.score(packet)
+
+            cf_packet = conflict_judge.build_packet(logs, cf_gt)
+            if args.emit_conflict_judge_prompt:
+                conflict_judge.emit_prompt(cf_packet, Path(args.emit_conflict_judge_prompt))
+            if args.conflict_judge_output:
+                cf_reply = json.loads(Path(args.conflict_judge_output).read_text(encoding="utf-8"))
+                if not isinstance(cf_reply, dict):
+                    raise ValueError("conflict judge output must be a JSON object")
+                report["conflict_semantic"] = conflict_judge.score(cf_packet, cf_reply)
+            else:
+                report["conflict_semantic"] = conflict_judge.score(cf_packet)
         except ValueError as exc:
             parser.error(str(exc))
 

@@ -95,7 +95,10 @@ def render_evaluation_report(run_dir: Path, metrics: dict, meta: dict | None = N
 
     semantic = metrics.get('handoff_semantic', {})
     keyword = metrics.get('handoff_completeness', {})
-    conflict = metrics.get('conflict_resolution', {})
+    conflict_semantic = metrics.get('conflict_semantic', {})
+    conflict_legacy = metrics.get('conflict_resolution', {})
+    conflict_is_semantic = conflict_semantic.get('method') == 'semantic_judge' and conflict_semantic.get('status') == 'scored'
+    conflict = conflict_semantic if conflict_is_semantic else conflict_legacy
     rework = metrics.get('collaboration_rework')
     status = semantic.get('status')
     receipt_status = semantic.get('receipt_status')
@@ -116,7 +119,8 @@ def render_evaluation_report(run_dir: Path, metrics: dict, meta: dict | None = N
 
     conflict_summary = ('—' if not conflict else
                         f"平均 {conflict.get('average_resolution_rounds') if conflict.get('average_resolution_rounds') is not None else '—'} 轮；"
-                        f"已解决 {conflict.get('resolved_count', 0)}/{conflict.get('total_conflicts', 0)}")
+                        f"已解决 {conflict.get('resolved_count', 0)}/{conflict.get('total_conflicts', 0)}"
+                        + ('（语义裁判）' if conflict_is_semantic else '（待运行冲突裁判；当前为规则标签初筛）'))
     rework_summary = '待运行返工裁判' if rework is None else _pct(rework.get('collaboration_rework_rate'))
     lines += ['', '## 三项指标总览', '', '| 指标 | 结果 |', '| --- | --- |',
               _row('协作返工率', rework_summary), _row('冲突解决轮次 / 已解决数', conflict_summary),
@@ -155,12 +159,17 @@ def render_evaluation_report(run_dir: Path, metrics: dict, meta: dict | None = N
         lines.append('无交接明细。')
 
     lines += ['', '## 2. 冲突解决明细', '']
+    if conflict_is_semantic:
+        lines += ['依据跨角色回执与独立冲突裁判判定（仅私聊自己用户、对协作者不可见的回复不计为有效确认）。', '']
+    elif conflict_semantic:
+        lines += ['**待运行冲突语义裁判**：尚未合并 `conflict_judge_output.json`，下表暂为协议标签初筛结果。', '']
     if conflict.get('details'):
-        lines += ['| 冲突项 | 状态 | 轮次 | 已确认角色 | 缺失确认角色 |', '| --- | --- | ---: | --- | --- |']
+        lines += ['| 冲突项 | 状态 | 轮次 | 已确认角色 | 缺失确认角色 | 判定说明 |', '| --- | --- | ---: | --- | --- | --- |']
         for item in conflict['details']:
             lines.append(_row(' '.join(filter(None, (item.get('id'), item.get('title')))),
                               CONFLICT_STATUS.get(item.get('status'), item.get('status')), item.get('resolution_rounds'),
-                              _join(item.get('confirmed_by')), _join(item.get('missing_confirmers'))))
+                              _join(item.get('confirmed_by')), _join(item.get('missing_confirmers')),
+                              item.get('summary_rationale') or '—'))
     else:
         lines.append('无冲突明细。')
 

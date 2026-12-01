@@ -28,7 +28,8 @@ def extract_summary_row(run_name: str, meta: dict[str, Any], metrics: dict[str, 
     hc = metrics.get("handoff_semantic", {})
     status = hc.get("status", "legacy_keyword_only" if "handoff_completeness" in metrics else "unavailable")
     scored = hc.get("method") == "semantic_judge" and status == "scored"
-    cr = metrics.get("conflict_resolution", {})
+    cs = metrics.get("conflict_semantic", {})
+    cr = cs if (cs.get("method") == "semantic_judge" and cs.get("status") == "scored") else metrics.get("conflict_resolution", {})
     rw = metrics.get("collaboration_rework", {})
     rework_val = rw.get("collaboration_rework_rate", "PENDING_JUDGE")
     return {
@@ -85,8 +86,9 @@ def main() -> int:
 
         judge_json = rd / "judge_output.json"
         handoff_json = rd / "handoff_judge_output.json"
+        conflict_json = rd / "conflict_judge_output.json"
         merged_final = False
-        if args.merge_judge and (judge_json.is_file() or handoff_json.is_file()):
+        if args.merge_judge and (judge_json.is_file() or handoff_json.is_file() or conflict_json.is_file()):
             res = subprocess.run(
                 [
                     sys.executable,
@@ -97,6 +99,7 @@ def main() -> int:
                     str(rd / "collab_log.jsonl"),
                     *(["--judge-output", str(judge_json)] if judge_json.is_file() else []),
                     *(["--handoff-judge-output", str(handoff_json)] if handoff_json.is_file() else []),
+                    *(["--conflict-judge-output", str(conflict_json)] if conflict_json.is_file() else []),
                     "--report-out",
                     str(rd / "metrics_final.json"),
                 ],

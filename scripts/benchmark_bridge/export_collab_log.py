@@ -484,6 +484,8 @@ def main() -> int:
             str(out_path),
             "--emit-handoff-judge-prompt",
             str(run_dir / "handoff_judge_prompt.md"),
+            "--emit-conflict-judge-prompt",
+            str(run_dir / "conflict_judge_prompt.md"),
             "--report-out",
             str(metrics_path),
         ]

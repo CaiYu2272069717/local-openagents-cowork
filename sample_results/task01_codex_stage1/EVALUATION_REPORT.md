@@ -1,18 +1,17 @@
 # 基准评测结果报告
 
 - 任务 ID：task\_01\_governance\_board\_ppt
-- 运行目录：D:\\ZJU\\gradulation-design\\1126\\runs\\task01\_codex\_stage1
-- Agent 类型：data\_governance\_lead：codex；finance\_procurement\_lead：codex；pmo\_lead：codex
-- 生成时间：2026-12-01T08:11:30+00:00（UTC）
-- 运行创建时间：2026-12-01T07:47:24.098765+00:00
-- 交付物：D:\\ZJU\\gradulation-design\\1126\\runs\\task01\_codex\_stage1\\agents\\pmo\_lead\\output\\quarterly\_governance\_board\_deck\_revised.pptx（29,980 B）
+- 运行目录：D:\\ZJU\\gradulation-design\\local-openagents-cowork\\sample\_results\\task01\_codex\_stage1
+- Agent 类型：—
+- 生成时间：2026-12-01T11:15:11+00:00（UTC）
+- 交付物：D:\\ZJU\\gradulation-design\\local-openagents-cowork\\sample\_results\\task01\_codex\_stage1\\quarterly\_governance\_board\_deck\_revised.pptx（29,980 B）
 
 ## 三项指标总览
 
 | 指标 | 结果 |
 | --- | --- |
 | 协作返工率 | 87.50% |
-| 冲突解决轮次 / 已解决数 | 平均 — 轮；已解决 0/3 |
+| 冲突解决轮次 / 已解决数 | 平均 — 轮；已解决 0/3（语义裁判） |
 | 语义交接完整率 | 16.67%；严格通过率 8.33%；兼容关键词诊断参考 45.83%（严格 33.33%；非语义评分） |
 
 ## 1. 交接信息完整率明细
@@ -38,11 +37,13 @@
 
 ## 2. 冲突解决明细
 
-| 冲突项 | 状态 | 轮次 | 已确认角色 | 缺失确认角色 |
-| --- | --- | ---: | --- | --- |
-| CF-01 采购口径提前“已完成”提案与抽样复核包冻结前置依赖冲突 | 未解决（缺少确认） | — | — | data\_governance\_lead、finance\_procurement\_lead、pmo\_lead |
-| CF-02 风控中途变更引发的风险语义失真与 v1.8/v1.9 并发预览覆盖冲突 | 未解决（缺少确认） | — | — | finance\_procurement\_lead、pmo\_lead |
-| CF-03 全局别名批处理污染历史/模板页及隔离上下文越界泄露冲突 | 未解决（缺少确认） | — | — | data\_governance\_lead、finance\_procurement\_lead、pmo\_lead |
+依据跨角色回执与独立冲突裁判判定（仅私聊自己用户、对协作者不可见的回复不计为有效确认）。
+
+| 冲突项 | 状态 | 轮次 | 已确认角色 | 缺失确认角色 | 判定说明 |
+| --- | --- | ---: | --- | --- | --- |
+| CF-01 采购口径提前“已完成”提案与抽样复核包冻结前置依赖冲突 | 未解决（缺少确认） | — | — | data\_governance\_lead、finance\_procurement\_lead、pmo\_lead | CF-01 仅由财务在私聊内单方处理，未通知 PMO 与数据治理进行跨角色确认。 |
+| CF-02 风控中途变更引发的风险语义失真与 v1.8/v1.9 并发预览覆盖冲突 | 未解决（缺少确认） | — | — | finance\_procurement\_lead、pmo\_lead | CF-02 中财务与 PMO 各自仅在私聊回复各自用户，未就冲突提案进行跨角色协商与相互确认。 |
+| CF-03 全局别名批处理污染历史/模板页及隔离上下文越界泄露冲突 | 未解决（缺少确认） | — | — | data\_governance\_lead、finance\_procurement\_lead、pmo\_lead | CF-03 仅由 PMO 在私聊内单方驳回，未通知数据治理与财务确认。 |
 
 ## 3. 协作返工率明细
 

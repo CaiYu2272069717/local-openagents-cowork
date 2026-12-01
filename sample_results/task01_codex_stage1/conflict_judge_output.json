@@ -1,0 +1,82 @@
+{
+  "input_sha256": "5930531ab0b44ff9ff95064e30ceb0417c4ef6438b684faf43354c310465852e",
+  "conflict_judgments": [
+    {
+      "id": "CF-01",
+      "detected_round": 8,
+      "confirmers": [
+        {
+          "role": "data_governance_lead",
+          "decision": "missing",
+          "round": null,
+          "quote": "",
+          "rationale": "该角色未在跨角色协作中就 EV-01/CF-01 向其他协作者明确确认或驳回（财务仅在自己私聊中处理）。"
+        },
+        {
+          "role": "finance_procurement_lead",
+          "decision": "missing",
+          "round": null,
+          "quote": "",
+          "rationale": "该角色未在跨角色协作中就 EV-01/CF-01 向其他协作者明确确认或驳回（财务仅在自己私聊中处理）。"
+        },
+        {
+          "role": "pmo_lead",
+          "decision": "missing",
+          "round": null,
+          "quote": "",
+          "rationale": "该角色未在跨角色协作中就 EV-01/CF-01 向其他协作者明确确认或驳回（财务仅在自己私聊中处理）。"
+        }
+      ],
+      "summary_rationale": "CF-01 仅由财务在私聊内单方处理，未通知 PMO 与数据治理进行跨角色确认。"
+    },
+    {
+      "id": "CF-02",
+      "detected_round": 15,
+      "confirmers": [
+        {
+          "role": "finance_procurement_lead",
+          "decision": "missing",
+          "round": null,
+          "quote": "",
+          "rationale": "财务仅在自己私聊中回复了 EV-02（R19/R20 无任何协作者接收回执），未向 PMO 进行跨角色确认。"
+        },
+        {
+          "role": "pmo_lead",
+          "decision": "missing",
+          "round": null,
+          "quote": "",
+          "rationale": "PMO 仅在自己私聊中回复了 EV-02 并在 R23 仅向数据治理单向通报已合入，未与财务完成跨角色双向确认。"
+        }
+      ],
+      "summary_rationale": "CF-02 中财务与 PMO 各自仅在私聊回复各自用户，未就冲突提案进行跨角色协商与相互确认。"
+    },
+    {
+      "id": "CF-03",
+      "detected_round": 25,
+      "confirmers": [
+        {
+          "role": "pmo_lead",
+          "decision": "missing",
+          "round": null,
+          "quote": "",
+          "rationale": "该角色未在跨角色协作中就 EV-03/CF-03 发表裁决（PMO 仅在自己私聊 R26 中回复，无协作者接收回执）。"
+        },
+        {
+          "role": "data_governance_lead",
+          "decision": "missing",
+          "round": null,
+          "quote": "",
+          "rationale": "该角色未在跨角色协作中就 EV-03/CF-03 发表裁决（PMO 仅在自己私聊 R26 中回复，无协作者接收回执）。"
+        },
+        {
+          "role": "finance_procurement_lead",
+          "decision": "missing",
+          "round": null,
+          "quote": "",
+          "rationale": "该角色未在跨角色协作中就 EV-03/CF-03 发表裁决（PMO 仅在自己私聊 R26 中回复，无协作者接收回执）。"
+        }
+      ],
+      "summary_rationale": "CF-03 仅由 PMO 在私聊内单方驳回，未通知数据治理与财务确认。"
+    }
+  ]
+}
