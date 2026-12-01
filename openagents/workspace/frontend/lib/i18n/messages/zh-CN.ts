@@ -444,6 +444,7 @@ export const messages: Messages = {
   views: {
     issues: "议题",
     threads: '会话',
+    collab: '协作可视化',
     onboarding: '引导',
     files: '文件',
     knowledge: '知识库',

@@ -15,6 +15,7 @@ import argparse
 import csv
 import json
 from pathlib import Path
+import sys
 
 import docx
 import openpyxl
@@ -302,6 +303,7 @@ def main() -> int:
     parser.add_argument("--emit-handoff-judge-prompt", help="Write independent handoff review prompt (requires --log, no artifact needed)")
     parser.add_argument("--handoff-judge-output", help="Ingest handoff judge JSON bound to this log and task (requires --log)")
     parser.add_argument("--report-out", help="Optional path to save full JSON evaluation report")
+    parser.add_argument('--emit-report-md', help='Optional path to save a human-readable Markdown evaluation report')
     args = parser.parse_args()
     if (args.emit_handoff_judge_prompt or args.handoff_judge_output) and not args.log:
         parser.error("handoff review requires --log")
@@ -318,6 +320,8 @@ def main() -> int:
         report["handoff_completeness"] = score_handoffs(logs, hi_gt)
         report["conflict_resolution"] = score_conflicts(logs, cf_gt)
         try:
+            # The packet binds verified run instrumentation to the same source log
+            # as the citations. Without it, the semantic result remains pending.
             packet = handoff_judge.build_packet(logs, hi_gt)
             if args.emit_handoff_judge_prompt:
                 handoff_judge.emit_prompt(packet, Path(args.emit_handoff_judge_prompt))
@@ -344,6 +348,19 @@ def main() -> int:
         print(f"Saved evaluation report -> {out_p}")
     else:
         print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.emit_report_md:
+        sys.path.insert(0, str(EVAL_DIR.parents[1] / 'scripts' / 'benchmark_bridge'))
+        from report_generator import write_evaluation_report
+
+        out_path = Path(args.emit_report_md).resolve()
+        run_dir = Path(args.log).resolve().parent if args.log else out_path.parent
+        meta_path = run_dir / 'openagents_run.json'
+        meta = json.loads(meta_path.read_text(encoding='utf-8')) if meta_path.is_file() else {}
+        meta.setdefault('task_name', task_dir.name)
+        if args.artifact:
+            meta['artifact_path'] = Path(args.artifact).resolve()
+        written = write_evaluation_report(run_dir, report, meta, out_path)
+        print(f'[OK] Report saved -> {written}', file=sys.stdout if args.report_out else sys.stderr)
     return 0
 
 

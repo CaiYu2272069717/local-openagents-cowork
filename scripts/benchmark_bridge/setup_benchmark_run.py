@@ -369,6 +369,10 @@ def main() -> int:
     for r in role_entries:
         print(f"    - {r['role']:28s} email={r['email']:34s} agent=@{r['agent_name']} ({r['agent_type']})")
     print(f"  Connect Agents: powershell -ExecutionPolicy Bypass -File \"{connect_ps1}\"")
+    bridge_py = Path(__file__).resolve().with_name('inbox_wakeup_bridge.py')
+    print(f'  Stage bridge  : python "{bridge_py}" --run-dir "{run_dir}" --mode auto --stage-auto')
+    print(f'  Stage director: python "{director_py}" watch --run-dir "{run_dir}" --mode stage')
+    print("  Start the stage bridge and stage director in separate terminals before kickoff; timer mode is optional.")
     print("  Original prompts/ is an archive; use only the generated kickoff below.")
     print(f"  Kickoff (DM)  : python \"{kickoff_py}\"")
     return 0

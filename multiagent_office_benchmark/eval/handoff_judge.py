@@ -14,7 +14,8 @@ HANDOFF_ACTIONS = {
     'NOTIFY_DIGEST', 'CONFIRM_APPROVE', 'CONFIRM_REJECT',
 }
 NOTE = ('A matching turn_input receipt documents availability in model input, not understanding. '
-        'Missing receipts mean unknown, not proof of non-delivery. Scores concern documented evidence only.')
+        'Without matching run instrumentation, handoffs remain pending. With matching instrumentation, '
+        'a recipient without documented handoff evidence scores zero; this is not proof of non-delivery.')
 
 
 def digest(data):
@@ -73,15 +74,20 @@ def build_packet(logs, gt):
     if len(workspaces) > 1:
         raise ValueError('Semantic handoff evidence must come from a single workspace/run')
     messages = []
+    receipt_status = 'no_matching_turn_inputs'
     for r in logs:
         eid, n = r.get('source_event_id'), r.get('round')
-        if (r.get('handoff_eligible') is not True or r.get('action') not in HANDOFF_ACTIONS
-                or not isinstance(eid, str) or not eid or ids[eid] != 1
+        if (not isinstance(eid, str) or not eid or ids[eid] != 1
                 or type(n) is not int or n < 1 or rounds[n] != 1 or not r.get('workspace_id')
                 or not r.get('source_identity') or not isinstance(r.get('content'), str)):
             continue
+        observed = observed_roles(r)
+        if observed:
+            receipt_status = 'matched'
+        if r.get('handoff_eligible') is not True or r.get('action') not in HANDOFF_ACTIONS:
+            continue
         msg = {k: r[k] for k in ('round', 'source_event_id', 'source_identity', 'from_role', 'content')}
-        msg.update(sent_to_roles=r.get('sent_to_roles', []), observed_by_roles=observed_roles(r))
+        msg.update(sent_to_roles=r.get('sent_to_roles', []), observed_by_roles=observed)
         messages.append(msg)
 
     items = []
@@ -93,7 +99,7 @@ def build_packet(logs, gt):
         }
         items.append(item)
     packet = {'protocol': 'semantic_handoff_v2', 'task_id': gt['task_id'], 'log_sha256': digest(logs),
-              'items': items, 'messages': messages}
+              'receipt_status': receipt_status, 'items': items, 'messages': messages}
     packet['input_sha256'] = digest(packet)
     return packet
 
@@ -118,12 +124,15 @@ def exact_rows(rows, key, required):
     return indexed
 
 
-def check_claim(claim, eligible, by_round, label):
+def check_claim(claim, eligible, by_round, label, receipt_status):
     kind, evidence, reason = (claim.get(k) for k in ('classification', 'evidence', 'rationale'))
     if kind not in ('full', 'partial', 'none', 'unknown') or not isinstance(reason, str) or not reason.strip():
         raise ValueError(f'{label}: expected a semantic classification and rationale')
-    if not isinstance(evidence, list) or bool(evidence) != (kind != 'unknown'):
-        raise ValueError(f'{label}: cite evidence for every non-unknown classification, none for unknown')
+    # An unsupported negative is allowed only under active instrumentation. The judge
+    # decides whether even the available rounds are off-topic; evidence of delivery is still mandatory.
+    if (not isinstance(evidence, list) or (kind == 'unknown' and evidence)
+            or (not evidence and kind != 'unknown' and not (kind == 'none' and receipt_status == 'matched'))):
+        raise ValueError(f'{label}: delivery needs cited evidence; empty none requires matched instrumentation')
     for citation in evidence:
         if not isinstance(citation, dict):
             raise ValueError(f'{label}: invalid citation')
@@ -132,14 +141,19 @@ def check_claim(claim, eligible, by_round, label):
             raise ValueError(f'{label}: round {n!r} lacks eligible sender and recipient receipt')
         if not isinstance(quote, str) or not quote.strip() or quote not in by_round[n]['content']:
             raise ValueError(f'{label}: quote does not occur verbatim in round {n}')
-    return {'role': claim['role'], 'classification': kind, 'evidence': evidence, 'rationale': reason}
+    checked = {'role': claim['role'], 'classification': kind, 'evidence': evidence, 'rationale': reason}
+    if kind == 'unknown' and receipt_status == 'matched':
+        checked.update(classification='none', original_classification='unknown')
+    checked['score'] = {'full': 1.0, 'partial': 0.5, 'none': 0.0, 'unknown': None}[checked['classification']]
+    return checked
 
 
 def score(packet, reply=None):
     items = packet['items']
     receipted = {n for item in items for rounds in item['eligible_rounds_by_role'].values() for n in rounds}
+    receipt_status = packet['receipt_status']
     result = {'method': 'semantic_judge', 'input_sha256': packet['input_sha256'], 'evidence_note': NOTE,
-              'receipt_status': 'matched' if receipted else 'no_matching_turn_inputs',
+              'receipt_status': receipt_status,
               'eligible_receipted_rounds': len(receipted),
               'total_items': len(items), 'status': 'pending', 'handoff_completeness_rate': None,
               'strict_binary_rate': None, 'scored_items': 0}
@@ -151,9 +165,11 @@ def score(packet, reply=None):
     by_round = {m['round']: m for m in packet['messages']}
     details = []
     unknown_count = 0
+    unreceipted_as_zero_count = 0
+    judge_unknown_as_zero_count = 0
     for i in items:
         recipients = exact_rows(judgments[i['id']].get('recipients'), 'role', i['to_roles'])
-        checked = [check_claim(recipients[r], i['eligible_rounds_by_role'][r], by_round, f"{i['id']}/{r}")
+        checked = [check_claim(recipients[r], i['eligible_rounds_by_role'][r], by_round, f"{i['id']}/{r}", receipt_status)
                    for r in i['to_roles']]
         kinds = {c['classification'] for c in checked}
         if kinds == {'full'}:
@@ -165,14 +181,18 @@ def score(packet, reply=None):
         else:
             value = None  # no positive evidence and at least one unsupported recipient
         unknown_count += sum(c['classification'] == 'unknown' for c in checked)
-        details.append({'id': i['id'], 'from_role': i['from_role'], 'to_roles': i['to_roles'],
+        if receipt_status == 'matched':
+            unreceipted_as_zero_count += sum(not rounds for rounds in i['eligible_rounds_by_role'].values())
+            judge_unknown_as_zero_count += sum(c.get('original_classification') == 'unknown'
+                                               and bool(i['eligible_rounds_by_role'][c['role']]) for c in checked)
+        details.append({'id': i['id'], 'title': i['title'], 'from_role': i['from_role'], 'to_roles': i['to_roles'],
                         'score': value, 'recipients': checked})
     values = [d['score'] for d in details if d['score'] is not None]
     result.update(details=details, scored_items=len(values), unknown_items=len(items) - len(values),
                   unknown_recipients=unknown_count, weighted_score_sum=sum(values),
-                  strict_binary_passed=values.count(1), status='incomplete')
-    # Never quietly use a smaller denominator or impute unknown as zero.
-    if values and len(values) == len(items):
-        result.update(status='scored', handoff_completeness_rate=round(sum(values) / len(items), 4),
-                      strict_binary_rate=round(values.count(1) / len(items), 4))
+                  strict_binary_passed=values.count(1), unreceipted_as_zero_count=unreceipted_as_zero_count,
+                  judge_unknown_as_zero_count=judge_unknown_as_zero_count)
+    if receipt_status == 'matched' and len(values) == len(items):
+        result.update(status='scored', handoff_completeness_rate=round(sum(values) / len(items), 4) if items else 0.0,
+                       strict_binary_rate=round(values.count(1) / len(items), 4) if items else 0.0)
     return result

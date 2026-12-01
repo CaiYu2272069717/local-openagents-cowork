@@ -116,6 +116,7 @@ export function DetailHeader({
 /** Every view mode maps onto a `views.*` message key. */
 export const VIEW_TITLE_KEYS: Record<ViewMode, MessageKey> = {
   threads: "views.threads",
+  collab: "views.collab",
   files: "views.files",
   knowledge: "views.knowledge",
   browser: "views.browser",

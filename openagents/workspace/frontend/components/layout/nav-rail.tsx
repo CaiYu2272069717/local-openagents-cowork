@@ -5,7 +5,7 @@ import * as React from 'react';
 import Image from 'next/image';
 import {
 BookOpen,Bot,CircleDot,CalendarClock,FileText,Globe,
-Inbox,Mail,MessageSquare,Sparkles,Waypoints
+Inbox,Mail,MessageSquare,Network,Sparkles,Waypoints
 } from 'lucide-react';
 import {
 Sidebar,
@@ -76,6 +76,11 @@ export function NavRail() {
       label: t('views.threads'),
       icon: <MessageSquare />,
       count: unreadThreadsTotal,
+    },
+    {
+      mode: 'collab',
+      label: t('views.collab'),
+      icon: <Network />,
     },
     {
       mode: 'issues',

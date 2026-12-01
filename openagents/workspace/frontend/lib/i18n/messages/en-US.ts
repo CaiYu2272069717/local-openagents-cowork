@@ -452,6 +452,7 @@ export const messages = {
   views: {
     issues: "Issues",
     threads: 'Threads',
+    collab: 'Collab Viz',
     onboarding: 'Onboarding',
     files: 'Files',
     knowledge: 'Knowledge',

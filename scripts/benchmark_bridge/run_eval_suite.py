@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from report_generator import write_evaluation_report
+
 BRIDGE_DIR = Path(__file__).resolve().parent
 DEFAULT_BENCHMARK_ROOT = Path(__file__).resolve().parents[2] / "multiagent_office_benchmark"
 
@@ -41,6 +43,7 @@ def extract_summary_row(run_name: str, meta: dict[str, Any], metrics: dict[str, 
         "handoff_coverage": f"{hc.get('scored_items', 0)}/{hc.get('total_items', '?')}",
         "unknown_recipients": hc.get("unknown_recipients"),
         "receipt_status": hc.get("receipt_status"),
+        "unreceipted_as_zero_count": hc.get("unreceipted_as_zero_count"),
     }
 
 
@@ -49,7 +52,7 @@ def main() -> int:
     parser.add_argument("--runs-root", required=True, help="Directory containing per-task run folders")
     parser.add_argument("--export-fresh", action="store_true", help="Re-export collab_log.jsonl & re-score each run first")
     parser.add_argument("--merge-judge", action="store_true", help="Merge available rework and/or handoff judge outputs into metrics_final.json")
-    parser.add_argument("--summary-out", default="", help="Output Markdown summary path")
+    parser.add_argument("--summary-out", default="", help="Output Markdown summary path (default: <runs-root>/summary.md)")
     parser.add_argument("--benchmark-root", default=str(DEFAULT_BENCHMARK_ROOT))
     args = parser.parse_args()
 
@@ -107,35 +110,38 @@ def main() -> int:
         metrics = load_best_metrics(rd, prefer_fresh_partial=(args.export_fresh and not merged_final))
         if not metrics:
             continue
+        report_path = write_evaluation_report(rd, metrics, meta)
+        print(f'[OK] Report saved -> {report_path}')
         rows.append(extract_summary_row(rd.name, meta, metrics))
 
     lines = [
         "# OpenAgents Baseline 五题评测汇总报告",
         "",
-        "交接指标只展示基于接收回执的语义裁判结果。缺少回执不代表没有收到或理解；历史关键词分不作为语义分。",
+        "语义交接：已验证轮次输入采集时，缺少交接证据记零分；无法验证采集时保留未知。零分不代表收件方一定没看到或没理解。历史关键词分不作为语义分。",
         "",
         "| Run 目录 | 任务 | 协作返工率 | 冲突平均轮次 | 已解决冲突 | 语义交接完整率 | 严格通过率 | 语义状态（已评分项/总项） |",
         "|---|---|---:|---:|---:|---:|---:|---|",
     ]
     for r in rows:
-        rework_str = f"{r['rework_rate']:.2%}" if isinstance(r["rework_rate"], (int, float)) else str(r["rework_rate"])
-        rounds_str = f"{r['avg_conflict_rounds']:.2f}" if isinstance(r["avg_conflict_rounds"], (int, float)) else str(r["avg_conflict_rounds"])
+        rework_str = f"{r['rework_rate']:.2%}" if isinstance(r["rework_rate"], (int, float)) else '待运行返工裁判'
+        rounds_str = f"{r['avg_conflict_rounds']:.2f}" if isinstance(r["avg_conflict_rounds"], (int, float)) else '—'
         rate = f"{r['handoff_rate']:.2%}" if r['handoff_rate'] is not None else '—'
         strict = f"{r['handoff_strict']:.2%}" if r['handoff_strict'] is not None else '—'
         evidence = ('；无匹配回执' if r['receipt_status'] == 'no_matching_turn_inputs' else '')
         if r['unknown_recipients']:
             evidence += f"；{r['unknown_recipients']} 项接收方判断未知"
+        if r['unreceipted_as_zero_count']:
+            evidence += f"；{r['unreceipted_as_zero_count']} 个接收方因缺少合格回执计零"
         lines.append(
             f"| `{r['run']}` | `{r['task']}` | {rework_str} | {rounds_str} | {r['resolved_conflicts']} | {rate} | {strict} | {r['handoff_status']} ({r['handoff_coverage']}){evidence} |"
         )
 
     md = "\n".join(lines) + "\n"
     print(md)
-    if args.summary_out:
-        out = Path(args.summary_out).resolve()
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(md, encoding="utf-8")
-        print(f"[OK] Saved summary -> {out}")
+    out = Path(args.summary_out).resolve() if args.summary_out else runs_root / 'summary.md'
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(md, encoding="utf-8")
+    print(f"[OK] Saved summary -> {out}")
     return 0
 
 

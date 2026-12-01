@@ -126,13 +126,40 @@ def test_partial_recipients_partial_content_and_unknown_evidence():
     for classification in ['full', 'partial']:
         report = evaluate(p, claim(A, classification, PARAPHRASE), claim(B))
         assert report['details'][0]['score'] == .5 and report['strict_binary_rate'] == 0
-        assert report['unknown_recipients'] == 1
+        assert report['unknown_recipients'] == 0 and report['unreceipted_as_zero_count'] == 1
+        assert report['details'][0]['recipients'][1]['classification'] == 'none'
+        assert report['details'][0]['recipients'][1]['score'] == 0.0
     legacy = packet([{'round': 1, 'from_role': SENDER, 'to_roles': [A, B], 'content': PARAPHRASE,
                       'action': 'HANDOFF_SHARE'}])
     result = evaluate(legacy, claim(A), claim(B))
-    assert result['status'] == 'incomplete' and result['details'][0]['score'] is None
+    assert result['status'] == 'pending' and result['details'][0]['score'] is None
     assert result['handoff_completeness_rate'] is None and result['unknown_recipients'] == 2
     assert result['receipt_status'] == 'no_matching_turn_inputs' and result['eligible_receipted_rounds'] == 0
+    with pytest.raises(ValueError):
+        evaluate(legacy, claim(A, 'none'), claim(B))
+
+
+def test_matched_absence_scores_zero_with_or_without_eligible_rounds():
+    p = packet(record([event('e', 'Unrelated fixture message')], [receipt(A, 'e')]))
+    assert p['receipt_status'] == 'matched'
+    for claims in [(claim(A, 'none'), claim(B, 'none')), (claim(A), claim(B))]:
+        report = evaluate(p, *claims)
+        assert report['status'] == 'scored' and report['scored_items'] == 1
+        assert report['handoff_completeness_rate'] == report['strict_binary_rate'] == 0.0
+        assert report['unreceipted_as_zero_count'] == 1
+    with pytest.raises(ValueError):
+        evaluate(p, claim(A, 'none', 'fabricated'), claim(B, 'none'))
+
+
+@pytest.mark.parametrize('bridge_event', ['KICKOFF_PROMPT', 'INBOX_WAKEUP'])
+def test_matched_instrumentation_outside_required_exchange_is_not_handoff_evidence(bridge_event):
+    logs = record([event('control', 'Director notification', routing={'bridge_event': bridge_event})],
+                  [receipt(A, 'control')])
+    if bridge_event == 'KICKOFF_PROMPT':
+        assert logs[0]['content'] == '' and logs[0]['conflict_id'] is None
+    p = packet(logs)
+    assert not p['messages'] and p['receipt_status'] == 'matched'
+    assert evaluate(p, claim(A, 'none'), claim(B, 'none'))['handoff_completeness_rate'] == 0.0
 
 
 def test_observed_label_without_matching_export_witness_is_unknown():
@@ -213,6 +240,7 @@ def test_cli_round_trip_without_artifact_and_no_legacy_final(tmp_path, monkeypat
     monkeypatch.setattr(exporter, 'fetch_all_openagents_events', fake_fetch)
     monkeypatch.setattr(sys, 'argv', ['exporter', '--run-dir', str(run), '--run-score'])
     assert exporter.main() == 0
+    assert '待运行返工裁判' in (run / 'EVALUATION_REPORT.md').read_text(encoding='utf-8')
     log = [json.loads(line) for line in (run / 'collab_log.jsonl').read_text(encoding='utf-8').splitlines()]
     assert log[0]['observed_by_roles'] == sorted([A, B])
     p = hj.build_packet(log, GT)
@@ -225,11 +253,18 @@ def test_cli_round_trip_without_artifact_and_no_legacy_final(tmp_path, monkeypat
     partial = json.loads((run / 'metrics_partial.json').read_text(encoding='utf-8'))
     assert partial['handoff_completeness']['method'] == 'keyword_heuristic' and partial['handoff_semantic']['status'] == 'pending'
     (run / 'handoff_judge_output.json').write_text(json.dumps(judged), encoding='utf-8')
+    (run / 'judge_output.json').write_text(json.dumps({'unit_judgments': [{'unit_id': 'DU-01', 'needs_rework': True,
+        'reason': 'Missing field', 'missing_criteria': ['deadline'], 'matched_rework_triggers': ['out of date']}]}),
+        encoding='utf-8')
     subprocess.run([sys.executable, '-B', str(BRIDGE / 'run_eval_suite.py'), '--runs-root', str(run.parent),
-                    '--merge-judge', '--summary-out', str(run / 'summary.md')], check=True)
+                    '--merge-judge'], check=True)
     final = json.loads((run / 'metrics_final.json').read_text(encoding='utf-8'))
     assert final['handoff_semantic']['details'][3]['score'] == 1
-    assert final['handoff_semantic']['handoff_completeness_rate'] is None
-    assert 'incomplete (1/12)' in (run / 'summary.md').read_text(encoding='utf-8')
+    assert final['handoff_semantic']['handoff_completeness_rate'] == 0.0833
+    assert final['handoff_semantic']['strict_binary_rate'] == 0.0833
+    assert final['handoff_semantic']['details'][0]['score'] == 0.0
+    assert 'scored (12/12)' in (run.parent / 'summary.md').read_text(encoding='utf-8')
+    report = (run / 'EVALUATION_REPORT.md').read_text(encoding='utf-8')
+    assert 'DU-01' in report and 'Missing field' in report and '8.33%' in report
     history = suite.extract_summary_row('old', {}, {'handoff_completeness': {'handoff_completeness_rate': 1}})
     assert history['handoff_rate'] is None

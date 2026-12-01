@@ -18,10 +18,11 @@ from pathlib import Path
 from typing import Any
 
 import user_delivery
+from report_generator import TASK_DELIVERABLES, write_evaluation_report
 
 DEFAULT_BENCHMARK_ROOT = Path(__file__).resolve().parents[2] / "multiagent_office_benchmark"
 sys.path.insert(0, str(DEFAULT_BENCHMARK_ROOT / 'eval'))
-from handoff_judge import evidence_timestamp
+from handoff_judge import evidence_timestamp, observed_roles
 
 IGNORED_MESSAGE_TYPES = {"thinking", "status", "todos", "tool_call", "tool_result", "heartbeat"}
 SYNTHETIC_TARGETS = {"__no_response__", "none", ""}
@@ -42,19 +43,6 @@ ACTION_TAG_RE = re.compile(
 )
 CONFLICT_ID_RE = re.compile(r"\b(CF-\d{2})\b", re.IGNORECASE)
 HANDOFF_ID_RE = re.compile(r"\b(HI-\d{2})\b", re.IGNORECASE)
-
-# Canonical final deliverables per benchmark task (relative to run_dir/agents/<finalizer>/output/)
-TASK_DELIVERABLES: dict[str, tuple[str, list[str]]] = {
-    "task_01_governance_board_ppt": ("pmo_lead", ["quarterly_governance_board_deck_revised.pptx"]),
-    "task_02_prd_system_breakdown": ("product_manager", ["implementation_task_breakdown.md"]),
-    "task_03_handbook_policy_revision": ("hr_policy_owner", ["handbook_update_state.json"]),
-    "task_04_warranty_cost_allocation": ("finance_recovery_lead", ["warranty_recovery_allocation.xlsx"]),
-    "task_05_ops_handoff_migration": (
-        "incoming_ops_owner",
-        ["2026-W21_ops_report.md", "status_dashboard.html", "week21_followups.txt"],
-    ),
-}
-
 
 def ts_to_iso_and_ms(raw_ts: Any) -> tuple[str, int]:
     if isinstance(raw_ts, (int, float)):
@@ -310,8 +298,7 @@ def build_collab_records(
         msg_type = str(payload.get("message_type") or "").lower()
         if msg_type in IGNORED_MESSAGE_TYPES:
             continue
-        if metadata.get("bridge_event") == "KICKOFF_PROMPT":
-            continue
+        kickoff = metadata.get("bridge_event") == "KICKOFF_PROMPT"
         if ev_type not in ("workspace.message.posted", "approval.requested", "approval.approved", "approval.rejected"):
             continue
         content = str(payload.get("content") or payload.get("text") or payload.get("summary") or "").strip()
@@ -331,6 +318,11 @@ def build_collab_records(
         eid = ev.get("id")
         same_workspace = all(ev.get(k, workspace) == workspace for k in ("network", "workspace_id"))
         witnesses = turn_inputs.get(eid, {}) if same_workspace and isinstance(eid, str) else {}
+        if kickoff:
+            if not witnesses:
+                continue
+            # Preserve only instrumentation provenance, not kickoff text or tags.
+            action, conflict_id, handoff_ids, content = "NOTIFY_IMMEDIATE", None, [], ""
         source = str(ev.get("source") or "")
         business_sender = lookup.get(source.lower()) == from_role
 
@@ -348,7 +340,8 @@ def build_collab_records(
                     "sent_to_roles": sent_to_roles,
                     "observed_by_roles": sorted(witnesses),
                     "turn_input_receipts": [witnesses[r] for r in sorted(witnesses)],
-                    "handoff_eligible": same_workspace and business_sender and metadata.get("bridge_event") != "INBOX_WAKEUP",
+                    "handoff_eligible": (same_workspace and business_sender and not metadata.get("benchmark_stimulus")
+                                         and metadata.get("bridge_event") not in ("INBOX_WAKEUP", "KICKOFF_PROMPT")),
                     "action": action,
                     "conflict_id": conflict_id,
                     "handoff_ids": handoff_ids,
@@ -476,11 +469,12 @@ def main() -> int:
     out_path = Path(args.out).resolve() if args.out else (run_dir / "collab_log.jsonl")
     write_collab_jsonl(records, out_path)
     print(f"[OK] Exported {len(records)} collaboration records -> {out_path}")
-    if not any(r['observed_by_roles'] and r['handoff_eligible'] for r in records):
-        print("[INFO] No matching business turn-input receipts; reception is unknown (not proof of non-delivery).")
+    if not any(observed_roles(r) for r in records):
+        print("[INFO] No matching turn-input receipts; handoff remains unknown (not scored as zero).")
 
     if args.run_score:
         score_py = Path(args.benchmark_root).resolve() / "eval" / "score_metrics.py"
+        metrics_path = run_dir / 'metrics_partial.json'
         cmd = [
             sys.executable,
             str(score_py),
@@ -491,7 +485,7 @@ def main() -> int:
             "--emit-handoff-judge-prompt",
             str(run_dir / "handoff_judge_prompt.md"),
             "--report-out",
-            str(run_dir / "metrics_partial.json"),
+            str(metrics_path),
         ]
         artifact = prepare_deliverable_artifact(run_dir, meta["task_name"])
         if artifact:
@@ -500,6 +494,10 @@ def main() -> int:
         else:
             print("[WARN] Expected final deliverable not found in finalizer output/; scoring log-only metrics.")
         res = subprocess.run(cmd, check=False)
+        if res.returncode == 0:
+            metrics = json.loads(metrics_path.read_text(encoding='utf-8'))
+            report_path = write_evaluation_report(run_dir, metrics, dict(meta, artifact_path=artifact))
+            print(f'[OK] Report saved -> {report_path}')
         return res.returncode
 
     return 0

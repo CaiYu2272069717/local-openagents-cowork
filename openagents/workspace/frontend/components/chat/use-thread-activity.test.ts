@@ -3,17 +3,30 @@ import type { WorkspaceAgent, WorkspaceMessage } from '@/lib/types';
 import { isMessageActivelyWorking } from './use-thread-activity';
 
 const makeMsg = (overrides: Partial<WorkspaceMessage> = {}): WorkspaceMessage => ({
-  id: 'm1',
+  messageId: 'm1',
+  sessionId: 's1',
   senderName: 'task-01-pmo-lead-99ad',
   senderType: 'agent',
   content: 'thinking...',
+  mentions: [],
+  targetAgents: null,
   messageType: 'status',
+  metadata: {},
   createdAt: new Date().toISOString(),
   ...overrides,
 });
 
 const makeAgent = (status: WorkspaceAgent['status']): WorkspaceAgent => ({
   agentName: 'task-01-pmo-lead-99ad',
+  displayName: null,
+  agentType: 'codex',
+  model: null,
+  serverHost: null,
+  workingDir: null,
+  enabledSkills: null,
+  description: null,
+  lastHeartbeatAt: null,
+  joinedAt: null,
   status,
   role: 'member',
 });

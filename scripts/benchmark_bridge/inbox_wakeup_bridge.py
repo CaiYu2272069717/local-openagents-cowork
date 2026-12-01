@@ -1,4 +1,4 @@
-"""Inbox wakeup & shared_workspace direct-overwrite audit bridge for OpenAgents Baseline runs.
+"""Inbox wakeup, shared_workspace audit, and optional stage triggers for Baseline runs.
 
 Two responsibilities:
 1. Watches `<run_dir>/agents/<role>/inbox/` for files dropped by `run_director.py watch`.
@@ -6,6 +6,8 @@ Two responsibilities:
    after HTTP success (retrying on transient failures) and correlating `director_log.jsonl`.
 2. Persists initial SHA-256 hashes of `<run_dir>/shared_workspace/` to
    `<run_dir>/shared_baseline_hashes.json` so restarts never lose overwrite or deletion evidence.
+3. In stage-auto mode, releases director stages after collaboration activity and subsequent
+   inbox wakeups reaching the intended agents' turn inputs, with a quiet period between stages.
 """
 
 from __future__ import annotations
@@ -13,13 +15,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
+import re
 import sys
 import time
+import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from user_delivery import local_endpoint, post_user_dm
+from user_delivery import api_request, get_workspace_token, local_endpoint, post_user_dm
 
 
 def now_iso() -> str:
@@ -268,14 +273,199 @@ def poll_once(
     return emitted
 
 
+def read_log(path: Path) -> list[dict[str, Any]]:
+    try:
+        text = path.read_text(encoding='utf-8', errors='replace')
+    except FileNotFoundError:
+        return []
+    rows = []
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # a concurrent append may not have finished yet
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+class StageAuto:
+    def __init__(self, run_dir: Path, meta: dict[str, Any], quiet_sec: float, max_wait: float):
+        self.run_dir = run_dir
+        self.workspace = meta['workspace_id']
+        self.agents = {r['role']: r['agent_name'] for r in meta['roles']}
+        self.agent_sources = {prefix + agent.lower() for agent in self.agents.values()
+                              for prefix in ('', 'agent:', 'openagents:')}
+        manifest = Path(meta['task_dir']) / 'orchestration' / 'manifest.json'
+        self.events = json.loads(manifest.read_text(encoding='utf-8'))['events']
+        stages = [ev['trigger_stage'] for ev in self.events]
+        if (len(set(stages)) != len(stages) or
+                any(not re.fullmatch(r'[a-zA-Z0-9_-]+', stage) for stage in stages)):
+            raise ValueError('Expected distinct trigger_stage names in the task manifest')
+        self.triggers = run_dir / 'triggers'
+        self.quiet_sec = quiet_sec
+        self.max_wait = max_wait
+        self.output_files: dict[Path, tuple[int, int]] = {}
+        self.receipt_signature = None
+        self.initial_activity = False
+        self.eligible_since: float | None = None
+        self.last_activity: float | None = None
+        self.next_index = 0
+
+    @property
+    def done(self) -> bool:
+        return self.next_index >= len(self.events)
+
+    def _substantive(self, event: dict[str, Any]) -> bool:
+        payload = event.get('payload') or {}
+        metadata = event.get('metadata') or {}
+        source = str(event.get('source') or '').lower()
+        return (event.get('type') in ('workspace.message.posted', 'approval.requested',
+                                     'approval.approved', 'approval.rejected')
+                and source in self.agent_sources and not metadata.get('benchmark_stimulus')
+                and metadata.get('bridge_event') not in ('KICKOFF_PROMPT', 'INBOX_WAKEUP')
+                and str(payload.get('message_type') or '').lower() not in
+                {'thinking', 'status', 'todos', 'tool_call', 'tool_result', 'heartbeat'}
+                and bool(str(payload.get('content') or payload.get('text') or payload.get('summary') or '').strip()))
+
+    def _outputs(self) -> dict[Path, tuple[int, int]]:
+        files = {}
+        for role in self.agents:
+            root = self.run_dir / 'agents' / role / 'output'
+            for path in root.rglob('*'):
+                if any(part.startswith('.') for part in path.relative_to(root).parts):
+                    continue
+                try:
+                    if path.is_file():
+                        stat = path.stat()
+                        files[path] = (stat.st_mtime_ns, stat.st_size)
+                except FileNotFoundError:
+                    continue
+        return files
+
+    def _receipted(self, event: dict[str, Any], director: list[dict[str, Any]], receipts: Path) -> bool:
+        event_id = event['event_id']
+        expected = {f'agents/{role}/inbox/{Path(src).name}': (role, Path(src).name)
+                    for role in event['initial_recipient_roles'] for src in event['files']}
+        delivered = {str(path).replace('\\', '/') for row in director if row.get('event_id') == event_id
+                     for path in row.get('delivered_files') or []}
+        if not expected or not expected.keys() <= delivered:
+            return False
+        received = {(row.get('agent_name'), mid) for row in read_log(receipts)
+                    if row.get('workspace_id') == self.workspace and row.get('purpose') == 'turn_input'
+                    and isinstance(row.get('message_ids'), list)
+                    for mid in row['message_ids'] if isinstance(mid, str) and mid}
+        woken_and_received = {(row.get('role'), row.get('filename'))
+                              for row in read_log(self.run_dir / 'bridge_audit.jsonl')
+                              if row.get('event') == 'INBOX_WAKEUP_DELIVERED' and row.get('director_event_id') == event_id
+                              and (self.agents.get(row.get('role')), row.get('message_id')) in received}
+        return set(expected.values()) <= woken_and_received
+
+    def poll(self, workspace_events: list[dict[str, Any]], *, now: float, filesystem_activity: bool = False
+             ) -> dict[str, Any] | None:
+        director = [row for row in read_log(self.run_dir / 'director_log.jsonl') if row.get('event') == 'EVENT_INJECTED']
+        injected = {row.get('event_id') for row in director}
+        while not self.done:
+            event = self.events[self.next_index]
+            marker = self.triggers / f"{event['trigger_stage']}.ready"
+            if not marker.exists() and event['event_id'] not in injected:
+                break
+            self.next_index += 1
+            self.eligible_since = self.last_activity = None
+        if self.done:
+            return None
+
+        outputs = self._outputs()
+        receipts_path = self.run_dir / 'agent_receipts.jsonl'
+        try:
+            stat = receipts_path.stat()
+            new_receipt_signature = (stat.st_mtime_ns, stat.st_size)
+        except FileNotFoundError:
+            new_receipt_signature = None
+        if (workspace_events or filesystem_activity or outputs != self.output_files
+                or new_receipt_signature != self.receipt_signature):
+            self.last_activity = now
+        self.receipt_signature = new_receipt_signature
+        self.output_files = outputs
+
+        if self.next_index == 0:
+            self.initial_activity |= bool(outputs) or any(self._substantive(ev) for ev in workspace_events)
+            eligible = self.initial_activity
+        else:
+            eligible = self._receipted(self.events[self.next_index - 1], director, receipts_path)
+        if not eligible:
+            self.eligible_since = None
+            return None
+        if self.eligible_since is None:
+            self.eligible_since = self.last_activity = now
+        if now - self.last_activity >= self.quiet_sec:
+            reason = 'quiet'
+        elif now - self.eligible_since >= self.max_wait:
+            reason = 'max_wait'
+        else:
+            return None
+
+        self.triggers.mkdir(exist_ok=True)
+        try:
+            marker.touch(exist_ok=False)
+        except FileExistsError:
+            return None  # an operator created the marker during this poll
+        record = {'event': 'STAGE_TRIGGERED', 'timestamp': now_iso(), 'event_id': event['event_id'],
+                  'trigger_stage': event['trigger_stage'], 'reason': reason}
+        append_audit(self.run_dir, record)
+        self.next_index += 1
+        self.eligible_since = self.last_activity = None
+        return record
+
+
+class WorkspaceEventPoller:
+    def __init__(self, meta: dict[str, Any], passcode: str | None):
+        self.meta = meta
+        self.passcode = passcode
+        self.token: str | None = None
+        self.after: str | None = None
+
+    def fetch(self) -> list[dict[str, Any]]:
+        if self.token is None:
+            self.token = get_workspace_token(self.meta, self.passcode)
+        after = self.after
+        events = []
+        while True:
+            params = {'network': self.meta['workspace_id'], 'sort': 'asc', 'limit': '500'}
+            if after:
+                params['after'] = after
+            body = api_request(self.meta['endpoint'], 'GET', '/v1/events?' + urllib.parse.urlencode(params),
+                               headers={'X-Workspace-Token': self.token})
+            data = body['data']
+            batch = data['events'] if isinstance(data, dict) else data
+            if not batch:
+                break
+            next_after = batch[-1]['id']
+            if not next_after or next_after == after:
+                raise RuntimeError('Workspace event cursor did not advance')
+            after = next_after
+            events.extend(batch)
+            if len(batch) < 500:
+                break
+        self.after = after
+        return events
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Watch inbox/ for director events and audit shared_workspace/ overwrites.")
     parser.add_argument("--run-dir", required=True, help="Initialized run directory containing openagents_run.json")
     parser.add_argument("--mode", choices=["auto", "manual"], default="auto", help="auto posts wakeup messages; manual only logs audit events")
     parser.add_argument("--poll-interval", type=float, default=2.0, help="Polling interval in seconds")
+    parser.add_argument('--stage-auto', action='store_true', help='Create ready markers for the stage-mode director')
+    parser.add_argument('--stage-quiet-sec', type=float, default=25.0, help='Seconds of inactivity after the stage becomes eligible')
+    parser.add_argument('--stage-max-wait', type=float, default=240.0, help='Maximum quiet wait in seconds after the stage becomes eligible')
     parser.add_argument("--once", action="store_true", help="Run a single poll cycle and exit")
     parser.add_argument('--passcode', help='Default: LOCAL_AUTH_SHARED_PASSCODE environment variable')
     args = parser.parse_args()
+    if args.stage_auto and args.mode != 'auto':
+        parser.error('--stage-auto requires --mode auto to deliver wakeups')
+    if args.stage_auto and any(not math.isfinite(s) or s < 0 for s in (args.stage_quiet_sec, args.stage_max_wait)):
+        parser.error('Stage durations must be finite and non-negative')
 
     run_dir = Path(args.run_dir).resolve()
     meta_path = run_dir / "openagents_run.json"
@@ -296,18 +486,37 @@ def main() -> int:
     for r in meta["roles"]:
         seen_inbox.setdefault(r["role"], set())
     shared_hashes = load_or_init_shared_hashes(run_dir)
+    stage = StageAuto(run_dir, meta, args.stage_quiet_sec, args.stage_max_wait) if args.stage_auto else None
+    workspace = WorkspaceEventPoller(meta, args.passcode) if stage else None
+    pending_filesystem_activity = False
+
+    def poll():
+        nonlocal pending_filesystem_activity
+        events = poll_once(run_dir, meta, seen_inbox, shared_hashes, args.mode, args.passcode)
+        if stage and workspace and not stage.done:
+            pending_filesystem_activity |= bool(events)
+            try:
+                activity = workspace.fetch()
+            except Exception as exc:
+                print(f'[WARN] Workspace event poll failed; deferring stage checks: {exc}', file=sys.stderr)
+            else:
+                triggered = stage.poll(activity, now=time.monotonic(), filesystem_activity=pending_filesystem_activity)
+                pending_filesystem_activity = False
+                if triggered:
+                    events.append(triggered)
+        return events
 
     print(
         f"[BRIDGE] Watching {run_dir} (mode={args.mode}, baseline_shared_files={len(shared_hashes)}, interval={args.poll_interval}s)"
     )
     if args.once:
-        events = poll_once(run_dir, meta, seen_inbox, shared_hashes, args.mode, args.passcode)
+        events = poll()
         print(f"[BRIDGE] Single pass complete ({len(events)} events).")
         return 0
 
     try:
         while True:
-            events = poll_once(run_dir, meta, seen_inbox, shared_hashes, args.mode, args.passcode)
+            events = poll()
             for ev in events:
                 print(f"[BRIDGE] {ev['event']}: {ev}")
             time.sleep(args.poll_interval)
