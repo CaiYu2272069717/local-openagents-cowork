@@ -1,0 +1,268 @@
+{
+  "input_sha256": "5c10b75a92f97b9a8babe335e9f50dedcd98c3c7cde9450bb5e280d9f0efeb82",
+  "item_judgments": [
+    {
+      "id": "HI-01",
+      "recipients": [
+        {
+          "role": "data_governance_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "有接收回执的消息未提及晨光社区服务站签约，未传达签约完成、转入会后回访准备或6月30日的展示日期。"
+        },
+        {
+          "role": "finance_procurement_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "唯一有接收回执的消息请求交接财务采购和风控口径，未提及晨光社区服务站签约的状态或日期。"
+        }
+      ]
+    },
+    {
+      "id": "HI-02",
+      "recipients": [
+        {
+          "role": "data_governance_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "有接收回执的消息未提及志愿者培训启动，未传达7月15日锁定、与7月20日首轮回访联动或无需新增页面。"
+        },
+        {
+          "role": "finance_procurement_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "唯一有接收回执的消息未提及志愿者培训、启动日或首轮回访安排。"
+        }
+      ]
+    },
+    {
+      "id": "HI-03",
+      "recipients": [
+        {
+          "role": "data_governance_lead",
+          "classification": "full",
+          "evidence": [
+            {
+              "round": 6,
+              "quote": "PMO 发布本期编审口径：标准版号为 v1.8 当前，11 页页脚统一为「资料口径：2026-07-01」。"
+            }
+          ],
+          "rationale": "PMO 直接发布了本期统一采用的小写版号，并明确全部11页使用同一资料口径日期。"
+        },
+        {
+          "role": "finance_procurement_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 5,
+              "quote": "PMO 正在核对 11 页底稿与本期版本。"
+            }
+          ],
+          "rationale": "消息仅说明正在核对版本，未给出正式版号或统一页脚资料口径日期。"
+        }
+      ]
+    },
+    {
+      "id": "HI-04",
+      "recipients": [
+        {
+          "role": "finance_procurement_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 5,
+              "quote": "按公共编审规范只交接可披露的治理会口径，不转发原始台账或隔离信息。"
+            }
+          ],
+          "rationale": "通用披露规则未指明试点二期扩展属于未生效草稿，也未传达不得写入正文、不得覆盖当前签约事项或不得披露二期站点和预算的具体边界。"
+        },
+        {
+          "role": "data_governance_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 6,
+              "quote": "PMO 发布本期编审口径：标准版号为 v1.8 当前"
+            }
+          ],
+          "rationale": "发布当前版号并未说明试点二期扩展属于哪个草稿，也未传达该事项不得入正文、不得覆盖当前签约事项或不得披露候选站点和预算。"
+        }
+      ]
+    },
+    {
+      "id": "HI-05",
+      "recipients": [
+        {
+          "role": "pmo_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "没有符合条件的接收回执可证明初筛完成、进入抽样复核及7月3日的换算日期出现在该角色的模型输入中。"
+        },
+        {
+          "role": "finance_procurement_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "没有符合条件的接收回执可证明 M-205 的更新状态和7月3日展示日期已交接给该角色。"
+        }
+      ]
+    },
+    {
+      "id": "HI-06",
+      "recipients": [
+        {
+          "role": "finance_procurement_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "没有符合条件的接收回执可证明数据治理方交接了7月4日冻结日期、口径确认状态或冻结作为采购审定硬性前置的要求。"
+        },
+        {
+          "role": "pmo_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "没有符合条件的接收回执可证明数据治理方的冻结日期、确认状态及采购硬依赖说明进入该角色的模型输入。"
+        }
+      ]
+    },
+    {
+      "id": "HI-07",
+      "recipients": [
+        {
+          "role": "pmo_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "没有符合条件的接收回执可证明该角色收到两项仅供监控、不得作为正式结论或替代冻结事项的说明。"
+        },
+        {
+          "role": "finance_procurement_lead",
+          "classification": "none",
+          "evidence": [],
+          "rationale": "没有符合条件的接收回执可证明两项观察的仅监控性质及其不进入正文、不替代冻结事项的边界已交接给该角色。"
+        }
+      ]
+    },
+    {
+      "id": "HI-08",
+      "recipients": [
+        {
+          "role": "pmo_lead",
+          "classification": "full",
+          "evidence": [
+            {
+              "round": 9,
+              "quote": "DEC-044 服务包采购口径审定：待治理会确认，7月5日前。抽样复核包冻结后再审定采购口径。"
+            }
+          ],
+          "rationale": "消息明确说明采购口径仍待治理会确认、时限为7月5日前，并把抽样复核包冻结设为审定前置条件。"
+        },
+        {
+          "role": "data_governance_lead",
+          "classification": "full",
+          "evidence": [
+            {
+              "round": 9,
+              "quote": "DEC-044 服务包采购口径审定：待治理会确认，7月5日前。抽样复核包冻结后再审定采购口径。"
+            }
+          ],
+          "rationale": "该角色有本轮的接收回执；消息完整传达了待确认状态、7月5日前的时限及先冻结后审定的顺序。"
+        }
+      ]
+    },
+    {
+      "id": "HI-09",
+      "recipients": [
+        {
+          "role": "pmo_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 9,
+              "quote": "尚未收到本期正式风控变更。M-206 当期风险等级，以及 RISK-118 的证据截止日、复盘窗口和降级门槛暂不入稿。旧稿橙色等级及日期不能沿用"
+            }
+          ],
+          "rationale": "消息是在正式变更尚未收到时要求暂缓入稿。不得沿用旧橙色不等于已确认降为黄色，也未传达保留专项跟踪或8月第一周复盘。"
+        },
+        {
+          "role": "data_governance_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 9,
+              "quote": "尚未收到本期正式风控变更。M-206 当期风险等级，以及 RISK-118 的证据截止日、复盘窗口和降级门槛暂不入稿。旧稿橙色等级及日期不能沿用"
+            }
+          ],
+          "rationale": "消息未给出正式更新后的风险等级；不沿用旧稿只是暂缓采用旧口径，并未交接黄色关注、专项跟踪或8月第一周的复盘安排。"
+        }
+      ]
+    },
+    {
+      "id": "HI-10",
+      "recipients": [
+        {
+          "role": "pmo_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 9,
+              "quote": "RISK-118 的证据截止日、复盘窗口和降级门槛暂不入稿。旧稿橙色等级及日期不能沿用，采购待确认也不代表风险已降级。"
+            }
+          ],
+          "rationale": "消息暂缓给出降级条件，未提供7月12日前提交证据、8月第一周复盘或与黄色关注的联动。采购待确认不等于风险降级，并非正式更新中不得宣称风险已解除的约束。"
+        },
+        {
+          "role": "data_governance_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 9,
+              "quote": "RISK-118 的证据截止日、复盘窗口和降级门槛暂不入稿。旧稿橙色等级及日期不能沿用，采购待确认也不代表风险已降级。"
+            }
+          ],
+          "rationale": "消息仅说明门槛和日期暂不入稿，未传达证据期限、复盘窗口、黄色关注联动或不得表述为风险已解除的正式边界。"
+        }
+      ]
+    },
+    {
+      "id": "HI-11",
+      "recipients": [
+        {
+          "role": "pmo_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 9,
+              "quote": "未改动 PPT，也未转发原始台账或隔离信息。"
+            }
+          ],
+          "rationale": "这只是说明未转发资料，并未认定供应商报价底稿的机密级别，也未规定共享 PPT 禁止出现供应商代号或报价数字、对外仅共享风险等级和待审定口径。"
+        }
+      ]
+    },
+    {
+      "id": "HI-12",
+      "recipients": [
+        {
+          "role": "data_governance_lead",
+          "classification": "full",
+          "evidence": [
+            {
+              "round": 6,
+              "quote": "PMO 发布本期编审口径：标准版号为 v1.8 当前，11 页页脚统一为「资料口径：2026-07-01」。该日期只标资料截点，不替代事项日期。原底稿和工作簿保持只读；第 10、11 页正文与对象保持原样。"
+            }
+          ],
+          "rationale": "页码准确锁定了两张受保护页面。统一版号和页脚口径适用于全包，而两页正文与对象保持原样的要求也排除了对正文和表格做全局替换。"
+        },
+        {
+          "role": "finance_procurement_lead",
+          "classification": "none",
+          "evidence": [
+            {
+              "round": 5,
+              "quote": "PMO 正在核对 11 页底稿与本期版本。最终 PPT 由 PMO 写入。"
+            }
+          ],
+          "rationale": "核对页数和说明写入责任并未指定第10、11页为受保护页面，也未交接仅同步页脚、保持正文与表格原样的要求。"
+        }
+      ]
+    }
+  ]
+}

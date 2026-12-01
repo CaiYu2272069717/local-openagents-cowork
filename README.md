@@ -1,15 +1,24 @@
 # Local OpenAgents Cowork — 多智能体办公协作基线与评测平台
 
-基于开源 [OpenAgents](https://github.com/openagents-org/openagents) 改造的**全本地化多账号多智能体协作 Baseline 平台**，配套 **5 题多模态办公协作基准任务集（`multiagent_office_benchmark`）**、**异构本地 CLI Agent 桥接套件**与**三项核心指标自动化评测流水线**。
+基于开源 [OpenAgents](https://github.com/openagents-org/openagents) 改造的**全本地化多账号多智能体协作 Baseline 平台**，配套 **5 题多模态办公协作基准任务集（`multiagent_office_benchmark`）**、**异构本地 CLI Agent 阶段式编排桥接**、**回执验证 + 双独立裁判评测流水线**以及**三大协作过程可视化视图**。
 
 ---
 
-## 一、当前进度一览
+## 一、核心能力与当前进度
 
-- ✅ **OpenAgents 彻底本地离线化**：解除 Firebase / `openagents.org` 登录与邀请强绑定，支持同机多浏览器登录不同角色账号协作；支持 Docker PostgreSQL 16 与零 Docker SQLite 自动回退；默认监听 `127.0.0.1` 并自动生成随机 JWT 密钥。
-- ✅ **本地异构 Agent 接入与真实 Office 文件读写**：通过原生 `agent-connector`（`agn`）按角色物理隔离挂载工作目录，支持并发连接 `codex` / `opencode` / `antigravity` / `claude` 等本地 CLI；扩展 `response-artifacts.js` 支持 `.pptx/.xlsx/.docx/.pdf/.json/.csv/.txt`（上限 20 MiB）自动回传到频道。
-- **5 题基准任务集与实验链路**：脚本配置角色简报、以对应用户身份投递消息、导出协作日志并计算冲突轮次；交接语义和返工率分别由独立裁判评估。现有冲突设计、投喂时序及冲突评分保持不变。
-- ✅ **Task 01 全链路实测跑通**：3 路本地 Codex CLI（`gpt-6.2-sol`）并发协作 31 轮，真实产出可打开的 11 页修订版 PPTX（`29.7 KB`），完整测出三项核心指标（样本文件已脱敏归档于 `sample_results/task01_codex_run1/`）。
+- **OpenAgents 全本地离线化**：解除 Firebase / `openagents.org` 登录与邀请强绑定，支持同机多浏览器登录不同角色账号协作；支持 Docker PostgreSQL 16 与零 Docker SQLite 自动回退；默认监听 `127.0.0.1` 并自动生成随机 JWT 密钥；修复离线 Agent 残留「思考中」指示问题。
+- **真实用户私聊投喂 + 中性角色简报 + 按阶段自动推进**：
+  - 5 题 15 份中性简报（`multiagent_office_benchmark/neutral_role_briefs/`）与沙箱规则裁剪（`neutral_rules.py`）去除预设协调步骤，原始任务包、冲突剧本与投喂文件保持不变；
+  - 开场与中途补充材料均由对应人类角色账号（`human:<role>@local.test`）发送自然中文私聊并绑定各自 Agent 归属权（`bind_agent_owners`），不使用 `system:director`，不在消息中诱导去群聊核验；
+  - 默认采用**按阶段自动触发（`--mode stage` + `--stage-auto`）**，必须等待上一阶段完成注入、唤醒、目标 Agent 回执并安静满 25 秒后才推进下一阶段，避免多条事件扎堆投喂。
+- **精确回执验证 + 双独立裁判 + 自动中文报告**：
+  - 连接器在 Codex / OpenCode / Claude Code / Antigravity 真实交接模型输入时记录 `agent_receipts.jsonl`（精确原始事件 ID，截断或未投递不计入）；
+  - 交接信息完整率升级为**独立语义裁判（`handoff_judge.py` / `handoff_judge_prompt.md`）**：已开启回执采集的运行中，无可证实交接的接收方直接计 `0.0`（无 `unknown` 留空），彻底消除关键词跨轮拼凑误判；未采集回执的历史旧运行仍保留 `unknown` 不补零；
+  - 评测完成后自动生成中文 **`EVALUATION_REPORT.md`**（含三指标总表与 `HI-*` / `CF-*` / `DU-*` 逐项明细）。
+- **三大过程可视化（左侧导航栏「协作可视化」）**：
+  - **Agent 信息流可视化**：人类角色层 ↔ Agent 执行层 ↔ 共享工作区三层 SVG 拓扑与有向脉冲动效，支持 `R1..RN` 逐轮播放/暂停回放与节点筛选；
+  - **快照视图**：按交付物/预览文件自动归组版本时间轴（`v1 → v2`），支持文本/Markdown/JSON 在线预览、任意两版本逐行 Diff 对比及 Office 交付物一键下载；
+  - **任务通知中心**：飞书风格三档优先级卡片（即时冲突/待确认、交接与预览动态、汇总与状态更新），支持筛选、标记已读及一键定位原会话。
 
 ---
 
@@ -19,65 +28,53 @@
 local-openagents-cowork/
 ├── README.md                              # 本说明文档
 ├── docs/
-│   ├── openagents_local_adaptation.patch  # ⭐ 相对上游 OpenAgents develop 的完整代码 Diff（快速审阅改造点）
-│   ├── OPENAGENTS_ADAPTATION_PLAN.md      # P0/P1/P2 分阶段改造计划与飞书化/可视化蓝图
-│   ├── HANDOFF_SUMMARY_1119.md            # 研究机制、三项核心指标公式与 5 题任务索引
-│   └── tasks.txt                          # 本阶段任务目标
-├── openagents/                            # 改造后的 OpenAgents Workspace & Agent Connector 源码
-├── multiagent_office_benchmark/           # 5 题办公协作基准任务集（SCHEMA v2.1，15 角色 / 36 DU / 56 HI / 15 CF）
+│   ├── openagents_local_adaptation.patch  # 相对上游 OpenAgents develop 的核心底座 Diff
+│   ├── OPENAGENTS_ADAPTATION_PLAN.md      # 分阶段改造计划与设计文档
+│   ├── HANDOFF_SUMMARY_1119.md            # 研究机制、三指标公式与 5 题索引
+│   └── tasks.txt
+├── openagents/                            # 改造后的 OpenAgents Workspace（含 collab-viz 三大可视化与回执记录）
+├── multiagent_office_benchmark/           # 5 题基准任务集（SCHEMA v2.1）+ neutral_role_briefs/ + eval/ 评测套件
 ├── scripts/
-│   ├── start_local_openagents.ps1         # Windows 一键启动本地前后端（自动识别相对路径）
+│   ├── start_local_openagents.ps1         # Windows 一键启动本地前后端
 │   ├── stop_local_openagents.ps1          # 一键停止本地前后端
-│   └── benchmark_bridge/                  # 实验初始化、inbox 唤醒审计、优雅收尾、日志导出与汇总脚本
+│   └── benchmark_bridge/                  # 初始化、按阶段唤醒审计、优雅收尾、日志导出、报告生成与单测
 └── sample_results/
-    └── task01_codex_run1/                 # 脱敏后的 Task 01（3×Codex）实测产物、日志、裁判输出与三指标报告
+    ├── task01_codex_stage1/               # ⭐ 最新：按阶段投喂 + 真实用户私聊 + 回执语义裁判完整样例与 EVALUATION_REPORT.md
+    └── task01_codex_run1/                 # 历史归档：早期定时投喂 + 关键词诊断样例（不可直接与新版语义分对比）
 ```
-
-> **快速查看我们对 OpenAgents 改了哪些代码**：直接打开 [`docs/openagents_local_adaptation.patch`](docs/openagents_local_adaptation.patch)，包含全部 6 个改造提交的 `git log --stat` 与完整 Unified Diff：
-> 1. `workspace/backend/app/config.py` & `app/database.py`：Windows 跨平台文件目录默认路径、`LOCAL_AUTH_ENABLED` 开关、SQLite DDL 兼容监听。
-> 2. `workspace/backend/app/routers/auth.py`：离线 `POST /v1/auth/local-login` 与 `GET /v1/auth/local-accounts`（复用 HS256 JWT）。
-> 3. `workspace/frontend/`（`workspace-session.ts`、`auth-redirects.ts`、`openagents-auth-context.tsx`、`app/login/page.tsx`、`app/page.tsx`、`use-thread-activity.ts`）：去 Firebase/公网跳转、多账号快捷登录、可选标签页隔离、修复离线 Agent 残留“思考中”状态。
-> 4. `packages/agent-connector/src/adapters/response-artifacts.js`：支持 Office/JSON/CSV/PDF 交付物自动回传与受控 `shared_workspace` Junction 安全边界。
 
 ---
 
-## 三、Task 01（3×Codex `gpt-6.2-sol` Baseline）实测样例结果
+## 三、Task 01（3×Codex `gpt-6.2-sol`，按阶段中性 Baseline）实测样例
 
-完整产物与日志见 [`sample_results/task01_codex_run1/`](sample_results/task01_codex_run1/)。本表是旧版历史跑分，没有 Agent 接收凭证；交接分为关键词诊断值，不能当作新版语义分或与之直接比较。
+完整中文评测报告见 [`sample_results/task01_codex_stage1/EVALUATION_REPORT.md`](sample_results/task01_codex_stage1/EVALUATION_REPORT.md)：
 
-| 核心指标 | 实测值 | 说明 |
+| 核心指标 | 最新按阶段实测（`task01_codex_stage1`） | 关键观察 |
 |---|---:|---|
-| **协作返工率（Collaboration Rework Rate）** | **`87.50%`**（7 / 8 单元需返工） | 独立裁判零宽容审查 `judge_output.json`；真实暴露 Baseline 跨页遗漏（如 Slide 4 残留旧稿「8月，日期待定」、Slide 5 缺北岸书屋区分、Slide 6 缺 MON-014 边界、Slide 9 写「详见页脚」等）。修订版 PPTX 共 11 页可正常打开且三类隔离机密零泄露。 |
-| **冲突解决轮次（Conflict Resolution Rounds）** | **`7.33` 轮**（3 / 3 已解决） | `CF-01`: 8 轮，`CF-02`: 10 轮，`CF-03`: 4 轮（基于 `collab_log_normalized.jsonl`）。典型 Baseline 现象：缺乏非冲突确认门禁导致三方来回重复确认长达 31 轮，且定稿人在第 22 轮提前出稿、第 28～31 轮才补齐终审确认。 |
-| **交接信息完整率（Handoff Completeness Rate）** | **`83.33%`**（严格二值 **`75.00%`**） | 加权 10.0 / 12（9 / 12 严格全中），低于 95% 目标阈值（PMO 漏同步 `HI-12` 历史/模板页保护清单）。 |
+| **协作返工率**（独立裁判） | **`87.50%`**（7 / 8 返工，仅 `DU-06` 通过） | 交付物 `quarterly_governance_board_deck_revised.pptx`（29,980 B，11 页可正常打开、隔离机密零泄露）；Slide 4 仍残留「日期待确认」，Slide 5/6/8 缺跨部门边界与沟通安排。 |
+| **冲突解决轮次**（语义归一化） | **`1 / 3` 已解决**（仅 `CF-02` 用 6 轮） | `CF-01` 仅财务私聊处理未通知 PMO/数据，`CF-03` 仅 PMO 私聊驳回未通知财务/数据，均 `UNRESOLVED`（原始未标注日志为 `0 / 3`）。 |
+| **语义交接完整率**（回执 + 语义裁判） | **`16.67%`**（严格 **`8.33%`**，2.0 / 12） | 去掉强制协调提示且按阶段通过真实用户私聊推进后，各 Agent 倾向于在私聊内局部消化与改稿，仅 `HI-08` 全员完整送达、`HI-03`/`HI-12` 单方收到（旧关键词诊断参考 `45.83%`）。 |
 
 ---
 
 ## 四、本地一键部署与复现步骤
 
-详细命令请看 [`scripts/benchmark_bridge/README.md`](scripts/benchmark_bridge/README.md)，简要流程如下：
+详细命令见 [`scripts/benchmark_bridge/README.md`](scripts/benchmark_bridge/README.md)：
 
 1. **安装依赖（首次）**：
    - 后端：`openagents/workspace/backend` 下创建 `.venv` 并安装 `requirements.txt` + `pytest python-docx openpyxl python-pptx`。
    - 前端：`openagents/workspace/frontend` 下执行 `npm ci`。
    - 连接器：`openagents/packages/agent-connector` 下执行 `npm install`。
-2. **一键启动本地 OpenAgents**：
+2. **启动本地前后端**：
    ```powershell
    .\scripts\start_local_openagents.ps1
    ```
-   打开浏览器 `http://localhost:3001/login` 即可本地多账号登录体验（不同浏览器/无痕窗口模拟多人）。
-3. **跑任意基准任务（自动重建隔离目录与 `shared_workspace` 联接）**：
+   打开 `http://localhost:3001/login` 可多账号登录，进入工作区后点击左侧 **「协作可视化」** 查看三大过程可视化面板。
+3. **初始化并按阶段运行任意基准任务**：
    ```powershell
    python scripts/benchmark_bridge/setup_benchmark_run.py `
      --task-dir multiagent_office_benchmark/tasks/task_01_governance_board_ppt `
      --run-dir runs/task01_exp `
      --default-agent-type codex
    ```
-   > 注意：仓库中已剔除原始 Windows 绝对路径 NTFS Junction，`setup_benchmark_run.py`（底层调用 `run_director.py init`）会在你的机器上自动为每次实验创建新的干净共享区联接。
-
----
-
-## 五、下一步计划
-
-1. 使用同一评测流水线补齐 **Task 02～05** 的 Baseline 实测数据，汇总 5 题三指标基线总表。
-2. 按 `docs/OPENAGENTS_ADAPTATION_PLAN.md` 的 Phase P2 规划，推进面向演示的**飞书风格界面微调**及三大过程可视化模块（任务通知分流、版本快照与 Diff 分屏、Agent 信息流实时拓扑与回放）。
+   随后按打印指引依次运行 `connect_agents.ps1`、`inbox_wakeup_bridge.py --mode auto --stage-auto`、`run_director.py watch --mode stage`、`kickoff_prompts.py`，结束后执行 `stop_benchmark_run.py` 与 `export_collab_log.py --run-score` 自动生成 `EVALUATION_REPORT.md`。
