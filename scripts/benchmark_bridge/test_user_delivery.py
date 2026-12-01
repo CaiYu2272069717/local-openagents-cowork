@@ -77,7 +77,7 @@ def test_private_role_delivery_with_backend(tmp_path, monkeypatch):
     monkeypatch.setattr(socket.socket, 'connect', only_self_pipe)
     from tests import conftest as backend
     from app.config import config
-    from app.models import Channel, EventRecord
+    from app.models import Channel, EventRecord, WorkspaceMember
     from fastapi.testclient import TestClient
 
     monkeypatch.setattr(config, 'LOCAL_AUTH_ENABLED', True)
@@ -194,6 +194,13 @@ def test_private_role_delivery_with_backend(tmp_path, monkeypatch):
         response = client.get('/v1/events', headers=peer_headers, params={'network': meta['workspace_id'],
             'conversation': f'human:{r["email"]},openagents:{r["agent_name"]}'})
         assert response.status_code == 200 and response.json()['data']['events'] == []
+        # Each role's agent must be owned by its own human role (not all owned by workspace creator),
+        # otherwise OpenAgents treats non-creator human DMs as untrusted teammate shared requests.
+        with backend.TestingSessionLocal() as db:
+            members = db.query(WorkspaceMember).filter_by(workspace_id=meta['workspace_id']).all()
+            owners_by_agent = {m.agent_name: m.owner_email for m in members}
+        for entry in meta['roles']:
+            assert owners_by_agent[entry['agent_name']] == entry['email']
         # Lost HTTP receipt/restart before local audit: replaying the same stimulus recovers that exact message.
         first_id = event_posts[-1][2]['id']
         assert bridge.poll_once(run, meta, {}, {}, 'auto')[0]['message_id'] == first_id

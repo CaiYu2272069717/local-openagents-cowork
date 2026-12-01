@@ -111,6 +111,19 @@ def wait_for_agents_online(meta, timeout_sec, passcode=None):
     return False
 
 
+def bind_agent_owners(meta, passcode=None):
+    """Assign each role's agent to its own human email so DMs are treated as owner requests, not teammate shares."""
+    headers = {'X-Workspace-Token': get_workspace_token(meta, passcode)}
+    for entry in meta['roles']:
+        api_request(
+            meta['endpoint'],
+            'PATCH',
+            f"/v1/workspaces/{meta['workspace_id']}/members/{urllib.parse.quote(entry['agent_name'], safe='')}",
+            payload={'owner_email': entry['email']},
+            headers=headers,
+        )
+
+
 def kickoff_main(run_dir):
     parser = argparse.ArgumentParser(description='Send each role a private user kickoff')
     parser.add_argument('--passcode', help='Default: LOCAL_AUTH_SHARED_PASSCODE environment variable')
@@ -122,6 +135,7 @@ def kickoff_main(run_dir):
     if not args.no_wait and not wait_for_agents_online(meta, args.wait_timeout, args.passcode):
         print('[ERROR] Role agents not online. Run connect_agents.ps1 first.', file=sys.stderr)
         return 1
+    bind_agent_owners(meta, args.passcode)
     for entry in meta['roles']:
         post_user_dm(meta['endpoint'], meta['workspace_id'], entry,
                      '你好，麻烦帮我处理一下这项工作。具体要求在你工作目录的 ROLE_BRIEF.md 里。',

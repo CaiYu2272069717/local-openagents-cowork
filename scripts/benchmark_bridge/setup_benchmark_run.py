@@ -137,7 +137,10 @@ try {
         $Workdir = [string]$RoleInfo.workdir
         Write-Host "[AGENT] Configuring $AgentName (role=$($RoleInfo.role), type=$AgentType)"
         # Remove any stale agent with the exact same name so repeated runs stay idempotent
+        $PrevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         & node $AgnBin remove $AgentName 2>$null | Out-Null
+        $ErrorActionPreference = $PrevEap
         Invoke-AgnSafe @("create", $AgentName, "--type", $AgentType, "--path", $Workdir) "create:$AgentName"
         Invoke-AgnSafe @("connect", $AgentName, "--endpoint", $Endpoint) "connect:$AgentName"
     }
