@@ -39,10 +39,12 @@ it('shows shared agents alongside workspace navigation for a member with no owne
   const root = createRoot(host);
   try {
     await act(async () => root.render(React.createElement(NavRail)));
-    for (const label of ['views.files', 'views.knowledge', 'views.issues', 'views.inbox', 'collab.viewAgents']) expect(host.textContent).toContain(label);
+    for (const label of ['views.threads', 'views.collab', 'views.files', 'views.inbox', 'collab.viewAgents']) expect(host.textContent).toContain(label);
+    for (const removed of ['views.issues', 'views.browser', 'views.routines', 'views.knowledge', 'views.skills', 'views.workflows', 'views.tasks']) {
+      expect(host.textContent).not.toContain(removed);
+    }
     expect(host.textContent).toContain('shared');
     expect(host.textContent).toContain('nav.agentsWithCount');
-    expect(host.textContent).not.toContain('views.tasks');
     const services = [...host.querySelectorAll('button')].find(b => b.textContent === 'collab.viewAgents')!;
     await act(async () => services.click());
     expect(state.openView).toHaveBeenCalledWith('agents');

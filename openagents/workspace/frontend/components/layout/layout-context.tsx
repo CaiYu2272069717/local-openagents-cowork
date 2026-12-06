@@ -58,12 +58,22 @@ const DEFAULT_FILES_BROWSE: FilesBrowseState = {
   narrowing: EMPTY_NARROWING,
 };
 
+export type CollabTabTarget = 'flow' | 'history';
+
+const REMOVED_VIEWS: ReadonlySet<ViewMode> = new Set<ViewMode>([
+  'issues', 'browser', 'routines', 'knowledge', 'skills', 'workflows',
+]);
+
+function normalizeViewMode(mode: ViewMode): ViewMode {
+  return REMOVED_VIEWS.has(mode) ? 'threads' : mode;
+}
+
 /**
  * Views that render a list panel beside the icon rail. Everything else takes
  * over the full detail area, so the sidebar collapses down to the rail.
  */
 export const VIEWS_WITH_LIST: ReadonlySet<ViewMode> = new Set<ViewMode>([
-  'threads', 'files', 'knowledge',
+  'threads', 'files',
 ]);
 
 /**
@@ -229,6 +239,10 @@ interface LayoutState {
    */
   pendingIssueId: string | null;
   setPendingIssueId: (id: string | null) => void;
+  /** Open CollabViz directly on a specific tab (e.g. 'history' from Files). */
+  collabTabPending: CollabTabTarget | null;
+  openCollabTab: (tab: CollabTabTarget) => void;
+  consumeCollabTab: () => void;
 }
 
 const LayoutContext = createContext<LayoutState | undefined>(undefined);
@@ -246,12 +260,12 @@ export function LayoutProvider({ children }: { children: ReactNode }) {
   const [viewMode, setViewMode] = useState<ViewMode>('threads');
   useEffect(() => {
     const resource = requestedResource(window.location.href);
-    if (resource) setViewMode(resource.view);
+    if (resource) setViewMode(normalizeViewMode(resource.view));
     // `?view=connect` from a settings page: open Manage Agents, then drop the
     // parameter so a reload lands on the workspace as usual.
     const view = requestedView(window.location.href);
     if (view) {
-      setViewMode(view);
+      setViewMode(normalizeViewMode(view));
       window.history.replaceState(window.history.state, '', withoutRequestedView(window.location.href));
     }
   }, []);
@@ -331,16 +345,24 @@ export function LayoutProvider({ children }: { children: ReactNode }) {
   const [, startViewTransition] = useTransition();
   const [railViewMode, setRailViewMode] = useOptimistic(viewMode);
   const openView = (mode: ViewMode) => {
+    const target = normalizeViewMode(mode);
     startViewTransition(() => {
-      setRailViewMode(mode);
-      setViewMode(mode);
+      setRailViewMode(target);
+      setViewMode(target);
       // Files is the exception: its list pane is a folder tree, and what you want
       // on opening it is usually the file you or an agent just added — which is
       // the detail pane's recent listing. The tree stays one tap away, and any
       // folder already selected is what the pane opens on.
-      setMobilePane(mode === 'files' ? 'detail' : 'list');
+      setMobilePane(target === 'files' ? 'detail' : 'list');
     });
   };
+
+  const [collabTabPending, setCollabTabPending] = useState<CollabTabTarget | null>(null);
+  const openCollabTab = (tab: CollabTabTarget) => {
+    setCollabTabPending(tab);
+    openView('collab');
+  };
+  const consumeCollabTab = useCallback(() => setCollabTabPending(null), []);
 
   const [connectSetupRequest, setConnectSetupRequest] = useState<ConnectSetupRequest | null>(null);
   const openConnectSetup = (method: ConnectSetupRequest['method']) => {
@@ -412,6 +434,9 @@ export function LayoutProvider({ children }: { children: ReactNode }) {
       setFilesBrowse,
       pendingIssueId,
       setPendingIssueId,
+      collabTabPending,
+      openCollabTab,
+      consumeCollabTab,
       openView,
       openConnectSetup,
       connectSetupRequest,

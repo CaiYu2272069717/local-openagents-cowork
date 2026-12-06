@@ -2,22 +2,16 @@
 import { ArtifactPanel } from '@/components/artifacts/artifact-panel';
 import { AgentProfilePanel } from '@/components/agents/agent-profile-panel';
 import { AgentDirectoryView } from '@/components/agents/agent-directory-view';
-import { BrowserView } from '@/components/browser/browser-view';
 import { ChatView } from '@/components/chat/chat-view';
+import { CollabVizView } from '@/components/collab-viz/collab-viz-view';
 import { ConnectAgentView } from '@/components/connect/connect-agent-view';
 import { FirstRunOnboarding } from '@/components/connect/first-run-onboarding';
 import { FileList } from '@/components/files/file-list';
 import { FilePreview } from '@/components/files/file-preview';
 import { TrashView } from '@/components/files/trash-view';
 import { InboxView } from '@/components/inbox/inbox-view';
-import { IssuesView } from '@/components/issues/issues-view';
-import { KnowledgeList } from '@/components/knowledge/knowledge-list';
-import { KnowledgeView } from '@/components/knowledge/knowledge-view';
-import { RoutineList } from '@/components/routines/routine-list';
-import { SkillsView } from '@/components/skills/skills-view';
 import { NewThreadDialogHost } from '@/components/threads/new-thread-dialog-host';
 import { ThreadList } from '@/components/threads/thread-list';
-import { WorkflowsView } from '@/components/workflows/workflows-view';
 import { useLayout } from './layout-context';
 import { MobileHeader } from './mobile-header';
 import { OnboardingSurfaceContext } from './onboarding-surface';
@@ -70,30 +64,17 @@ export function MobileShell({
             <div className="h-full bg-background overflow-hidden">
               <ConnectAgentView />
             </div>
-          ) : viewMode === 'issues' ? (
-            <div className="h-full bg-background overflow-hidden"><IssuesView /></div>
-          ) : viewMode === 'workflows' ? (
+          ) : viewMode === 'collab' ? (
             <div className="h-full bg-background overflow-hidden">
-              <WorkflowsView />
+              <CollabVizView />
             </div>
           ) : viewMode === 'inbox' ? (
             <div className="h-full bg-background overflow-hidden">
               <InboxView />
             </div>
-          ) : viewMode === 'skills' ? (
-            <div className="h-full bg-background overflow-hidden">
-              <SkillsView />
-            </div>
           ) : viewMode === 'agents' ? (
             <div className="h-full bg-background overflow-hidden">
               <AgentDirectoryView />
-            </div>
-          ) : viewMode === 'routines' ? (
-            <div className="h-full overflow-hidden bg-background"><RoutineList /></div>
-          ) : viewMode === 'browser' ? (
-            /* The cloud browser has no list pane: its tab strip is the tab switcher */
-            <div className="relative h-full bg-background overflow-hidden">
-              <BrowserView />
             </div>
           ) : viewMode === 'threads' && showBrowserPreview ? (
             <div className="h-full overflow-hidden bg-background"><ArtifactPanel /></div>
@@ -102,7 +83,6 @@ export function MobileShell({
             <div className="flex h-full flex-col bg-background overflow-hidden">
               {viewMode === 'threads' && <ThreadList />}
               {viewMode === 'files' && <FileList />}
-              {viewMode === 'knowledge' && <KnowledgeList />}
             </div>
           ) : (
             /* Detail pane — full width, edge-to-edge on mobile */
@@ -113,7 +93,6 @@ export function MobileShell({
                 </div>
               )}
               {viewMode === 'files' && (filesSection === 'trash' ? <TrashView /> : <FilePreview />)}
-              {viewMode === 'knowledge' && <KnowledgeView />}
             </div>
           )}
         </div>

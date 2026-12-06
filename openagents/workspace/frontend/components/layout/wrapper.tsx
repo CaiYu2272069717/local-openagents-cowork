@@ -21,20 +21,14 @@ import { WorkspaceTour } from '@/components/tours/workspace-tour';
 import { useLayout, RAIL_WIDTH_COLLAPSED, RAIL_WIDTH_EXPANDED } from './layout-context';
 import { cn } from '@/lib/utils';
 import { hasAddedWorkspaceAgent, shouldOpenFirstRunOnboarding } from '@/lib/first-run-entry';
-import { RoutineList } from '@/components/routines/routine-list';
 import { ChatView } from '@/components/chat/chat-view';
 import { FilePreview } from '@/components/files/file-preview';
 import { TrashView } from '@/components/files/trash-view';
-import { BrowserView } from '@/components/browser/browser-view';
 import { ConnectAgentView } from '@/components/connect/connect-agent-view';
 import { FirstRunOnboarding } from '@/components/connect/first-run-onboarding';
 import { AgentProfilePanel } from '@/components/agents/agent-profile-panel';
 import { MonitorGrid } from '@/components/monitor/monitor-grid';
-import { IssuesView } from '@/components/issues/issues-view';
-import { WorkflowsView } from '@/components/workflows/workflows-view';
-import { SkillsView } from '@/components/skills/skills-view';
 import { InboxView } from '@/components/inbox/inbox-view';
-import { KnowledgeView } from '@/components/knowledge/knowledge-view';
 import { AgentDirectoryView } from '@/components/agents/agent-directory-view';
 import { CollabVizView } from '@/components/collab-viz/collab-viz-view';
  // v1.1 M2
@@ -288,20 +282,14 @@ export function Wrapper() {
                   </div>
                 </Activity>
               )}
-              {visitedViews.current.has('routines') && <Activity mode={viewMode === 'routines' ? 'visible' : 'hidden'}><RoutineList /></Activity>}
               {visitedViews.current.has('files') && (
                 <Activity mode={viewMode === 'files' ? 'visible' : 'hidden'}>
                   {filesSection === 'trash' ? <TrashView /> : <FilePreview />}
                 </Activity>
               )}
-              {visitedViews.current.has('browser') && <Activity mode={viewMode === 'browser' ? 'visible' : 'hidden'}><BrowserView /></Activity>}
               {visitedViews.current.has('connect') && <Activity mode={viewMode === 'connect' ? 'visible' : 'hidden'}><ConnectAgentView /></Activity>}
-              {visitedViews.current.has('issues') && <Activity mode={viewMode === 'issues' ? 'visible' : 'hidden'}><IssuesView /></Activity>}
-              {visitedViews.current.has('workflows') && <Activity mode={viewMode === 'workflows' ? 'visible' : 'hidden'}><WorkflowsView /></Activity>}
               {visitedViews.current.has('inbox') && <Activity mode={viewMode === 'inbox' ? 'visible' : 'hidden'}><InboxView /></Activity>}
-              {visitedViews.current.has('skills') && <Activity mode={viewMode === 'skills' ? 'visible' : 'hidden'}><SkillsView /></Activity>}
               {visitedViews.current.has('agents') && <Activity mode={viewMode === 'agents' ? 'visible' : 'hidden'}><AgentDirectoryView /></Activity>}
-              {visitedViews.current.has('knowledge') && <Activity mode={viewMode === 'knowledge' ? 'visible' : 'hidden'}><KnowledgeView /></Activity>}
               {visitedViews.current.has('collab') && <Activity mode={viewMode === 'collab' ? 'visible' : 'hidden'}><CollabVizView /></Activity>}
 
               {/* Agent profile slide-over (non-chat views keep the overlay) */}

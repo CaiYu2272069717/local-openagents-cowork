@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ArrowDownWideNarrow, LayoutGrid, List, Upload } from 'lucide-react';
+import { ArrowDownWideNarrow, History, LayoutGrid, List, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useLayout } from '@/components/layout/layout-context';
@@ -38,7 +38,7 @@ const SORT_LABEL_KEYS: Record<SortKey, MessageKey> = {
 /** Browse all accessible files, or a folder, with visible type categories. */
 export function FileGrid() {
   const { selectedFileId, setSelectedFileId, deleteFile, enqueueUploads, retryUpload, cancelUpload } = useWorkspace();
-  const { isMobile, openMobileDetail, openMobileList } = useLayout();
+  const { isMobile, openMobileDetail, openMobileList, openCollabTab } = useLayout();
   const confirm = useConfirm();
   const t = useT();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -143,6 +143,16 @@ export function FileGrid() {
           />
         }
       >
+        <Button
+          variant="ghost"
+          size="sm"
+          className="shrink-0 gap-1.5 text-muted-foreground hover:text-[#3370FF]"
+          onClick={() => openCollabTab('history')}
+        >
+          <History className="size-3.5" />
+          <span className="hidden md:inline">修改历史</span>
+        </Button>
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground">

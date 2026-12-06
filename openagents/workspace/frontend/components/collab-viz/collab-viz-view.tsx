@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Network, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AppHeaderTitle, AppHeaderActions } from '@/components/layout/app-header';
+import { useLayout } from '@/components/layout/layout-context';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useLiveStream } from '@/lib/live-stream-context';
 import { workspaceApi } from '@/lib/api';
@@ -21,6 +22,7 @@ export type CollabVizTab = 'flow' | 'history';
 
 export function CollabVizView() {
   const { workspace, agents } = useWorkspace();
+  const { collabTabPending, consumeCollabTab } = useLayout();
   const { stream } = useLiveStream();
 
   const [activeTab, setActiveTab] = useState<CollabVizTab>('flow');
@@ -29,6 +31,12 @@ export function CollabVizView() {
   const [fileEvents, setFileEvents] = useState<ONMEvent[]>([]);
   const [globalFiles, setGlobalFiles] = useState<WorkspaceFile[]>([]);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!collabTabPending) return;
+    setActiveTab(collabTabPending);
+    consumeCollabTab();
+  }, [collabTabPending, consumeCollabTab]);
 
   const loadGlobalOverview = useCallback(async () => {
     if (!workspace?.workspaceId) return;

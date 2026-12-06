@@ -4,8 +4,7 @@ import { ConnectAgentButton } from './connect-agent-button';
 import * as React from 'react';
 import Image from 'next/image';
 import {
-BookOpen,Bot,CircleDot,CalendarClock,FileText,Globe,
-Inbox,Mail,MessageSquare,Network,Sparkles,Waypoints
+  Bot, FileText, Inbox, Mail, MessageSquare, Network, Sparkles,
 } from 'lucide-react';
 import {
 Sidebar,
@@ -26,7 +25,6 @@ import { WithTooltip } from '@/components/ui/with-tooltip';
  // v1.1 M1
 import { cn } from '@/lib/utils';
 import { useWorkspace } from '@/lib/workspace-context';
-import { unreadIssueCounts } from '@/lib/signals';
 import { useT } from '@/lib/i18n';
 import {
 useLayout,type ViewMode
@@ -58,10 +56,8 @@ export function NavRail() {
     viewMode, railViewMode, openView, setSelectedAgentName, isRailExpanded, setThreadFilter, openMobileDetail,
   } = useLayout();
   const {
-    workspace, agents, unreadThreadsTotal, unreadNotificationCount, pendingApprovalsByAgent,
-    onlineUsers, currentUser, setCurrentSessionId, unreadDmCounts, dmConversations, unreadSignals,
+    workspace, agents, unreadThreadsTotal, unreadNotificationCount,
   } = useWorkspace();
-  const unreadIssues = Object.values(unreadIssueCounts(unreadSignals)).reduce((sum, n) => sum + n, 0);
   const t = useT();
 
   // Yumi (built-in) still appears in the roster, but does not satisfy the
@@ -82,26 +78,13 @@ export function NavRail() {
       label: t('views.collab'),
       icon: <Network />,
     },
-    {
-      mode: 'issues',
-      label: t('views.issues'),
-      icon: <CircleDot />,
-      count: unreadIssues,
-      urgent: true,
-    },
     { mode: 'files', label: t('views.files'), icon: <FileText /> },
-    { mode: 'browser', label: t('views.browser'), icon: <Globe /> },
-    { mode: 'routines', label: t('views.routines'), icon: <CalendarClock /> },
-    { mode: 'knowledge', label: t('views.knowledge'), icon: <BookOpen /> },
-
     {
       mode: 'inbox',
       label: t('views.inbox'),
       icon: <Inbox />,
       count: unreadNotificationCount,
     },
-    { mode: 'skills', label: t('views.skills'), icon: <Sparkles /> },
-    { mode: 'workflows', label: t('views.workflows'), icon: <Waypoints /> },
     // v1.1 M2: team specialists directory
     { mode: 'agents', label: t('collab.viewAgents'), icon: <Bot /> },
   ];
