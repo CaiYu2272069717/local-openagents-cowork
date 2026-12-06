@@ -370,3 +370,31 @@ def test_export_collab_log_maps_events_and_scores_with_real_score_metrics(tmp_pa
     assert "handoff_completeness" in report
     assert "conflict_resolution" in report
     assert report["handoff_completeness"]["weighted_score_sum"] > 0
+
+
+def test_prepare_deliverable_artifact_extracts_task01_pptx_and_handoff_md(tmp_path: Path):
+    """Multi-file Task 01 bundling extracts readable PPTX slide text alongside confirmed_handoff_package.md."""
+    import shutil
+    import export_collab_log as exporter
+
+    run_t1 = tmp_path / "run_t1"
+    out = run_t1 / "agents" / "pmo_lead" / "output"
+    out.mkdir(parents=True)
+    shutil.copy2(
+        TASK01_DIR / "shared_workspace" / "quarterly_governance_board_deck_v1.7_baseline.pptx",
+        out / "quarterly_governance_board_deck_revised.pptx",
+    )
+    (out / "confirmed_handoff_package.md").write_text(
+        "# 确认版本交接包\n\n- 确认版本：v1.8 当前\n- 交付提前至：7月3日18:00前\n",
+        encoding="utf-8",
+    )
+
+    bundled = exporter.prepare_deliverable_artifact(run_t1, "task_01_governance_board_ppt")
+    assert bundled is not None and bundled.is_file()
+    text = bundled.read_text(encoding="utf-8")
+    assert "=== FILE: quarterly_governance_board_deck_revised.pptx ===" in text
+    assert "## Slide 1" in text
+    assert "PK\x03\x04" not in text
+    assert "=== FILE: confirmed_handoff_package.md ===" in text
+    assert "7月3日18:00前" in text
+

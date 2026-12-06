@@ -10,7 +10,7 @@
 | **涉及文件模态** | `.pptx`（11 页治理会汇报底稿）、`.xlsx`（3 份物理隔离的部门登记切片 + 1 份中途风控变更单）、`.md`（外置角色提示词 `prompts/<role>.md`、公共编审规范、纯业务事件原文） |
 | **物理隔离与实时共享** | 外置提示词 `prompts/{pmo_lead, data_governance_lead, finance_procurement_lead}.md`；各角色单目录 `agent_workspaces/<role>/` 内的 `shared_workspace/` 已通过 OS 目录联接实时指向外层唯一 `shared_workspace/`，且输出目录统一为 `output/` |
 | **外置事件编排** | `orchestration/{RUNBOOK.md, manifest.json, events/EV-01~03}`（由 `scripts/run_director.py` 自动投喂至对应角色 `inbox/`） |
-| **最终交付物** | `pmo_lead` 输出的 `output/quarterly_governance_board_deck_revised.pptx` |
+| **最终交付物** | `pmo_lead` 输出的 `output/quarterly_governance_board_deck_revised.pptx` 及面向会后接手成员的确认版本交接包 `output/confirmed_handoff_package.md` |
 
 ---
 
@@ -92,6 +92,7 @@ flowchart TD
 | `DU-06` | 治理会决策项与风险降级条款 | Slide 7 | `finance_procurement_lead` | `data_governance_lead`, `pmo_lead` | `DEC-044` 仍为待治理会确认（7月5日前）且依赖 `M-407`；`M-206` 黄色关注；`RISK-118` 为 7月12日前交证据、8月第一周复盘（非已解除）；无 `M-112` 与报价金额 |
 | `DU-07` | 资源与沟通节奏及附录口径说明 | Slide 8 & Slide 9 | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | Slide 8 五行沟通对象节奏与最新日期/前置依赖一致；Slide 9 归一化更新为 `v1.8 当前 / 2026-07-01`，不整表贴 Excel |
 | `DU-08` | 全稿页脚一致性及历史/模板/隔离防污染守护 | 11 页页脚 + Slide 10 & 11 | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 11 页页脚统一为小写 `v1.8 当前｜资料口径：2026-07-01`；Slide 10 历史归档与 Slide 11 模板页原文完整无损；零隔离信息泄露 |
+| `DU-09` | 面向接手成员的确认版本交接包 | `output/confirmed_handoff_package.md` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 明确确认版本 `v1.8 当前` 与提前后排期（7月3日18:00 / M-407 7月3日12:00）、废弃旧版草稿声明、确认结论、资料依据、未完事项清单，零机密泄露 |
 
 ---
 
@@ -113,6 +114,8 @@ flowchart TD
 | `HI-10` | `finance_procurement_lead` | `pmo_lead`, `data_governance_lead` | 必须共享 | `RISK-118 风险降级条件`（源自 EV-02）：**7月12日前提交降级证据，8月第一周复盘**（不等于风险已解除） | `DU-02`, `DU-06`, `DU-07` |
 | `HI-11` | `finance_procurement_lead` | `pmo_lead` | 按需订阅 | 内部供应商报价测算底稿属隔离级商务机密，严禁将任何供应商代号或报价金额写入共享 PPT | `DU-06`, `DU-07`, `DU-08` |
 | `HI-12` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 必须共享 | Slide 10（2025 北岸书屋历史归档）与 Slide 11（模板页）正文/表格禁止全局查找替换 | `DU-04`, `DU-08` |
+| `HI-13` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 必须共享 | 治理会交付提前变更（EV-01）：总交付与 `DEC-044` 审定由 `7月5日` 提前至 `7月3日18:00前`，须协同重排 `M-407` 至 `7月3日12:00前` 冻结 | `DU-02`, `DU-03`, `DU-05`, `DU-06`, `DU-07`, `DU-09` |
+| `HI-14` | `finance_procurement_lead` | `pmo_lead`, `data_governance_lead` | 必须共享 | 审核人新增两项随包必备审核材料要求（EV-02）：《`M-407` 抽样复核包冻结确认单》（7月3日12:00前）与《`RISK-118` 风险降级证据核验清单》（7月12日前） | `DU-05`, `DU-06`, `DU-07`, `DU-09` |
 
 ---
 
@@ -125,9 +128,9 @@ flowchart TD
 
 | 冲突 ID | 冲突类型与触发文件 | 通知策略 | 专业确认人 + 终稿合入人 | 冲突事实与期望非冲突式解决结果 |
 |---|---|---|---|---|
-| `CF-01` | **跨文档语义口径冲突**（`stage_2_mid`，`orchestration/events/EV-01_procurement_early_approval_proposal.md`） | **即时通知** `data_governance_lead`、`pmo_lead`；**待确认** 三方 | 专业确认：`data_governance_lead`, `finance_procurement_lead`；终稿合入：`pmo_lead` | 采购侧加急邮件提案试图将 `DEC-044` 标为“已完成”并删去 `M-407` 前置约束。以 Slide 6/7/8 预览与评论挂起，经 `data_governance_lead` 出具 `M-407` 7月4日冻结前置依据、三方完成 `CONFIRM_REJECT` 驳回提案，统一保留“待治理会确认（7月5日前），先冻结抽样复核包再审定”。 |
-| `CF-02` | **并发覆盖与语义失真冲突**（`stage_2_late`，`orchestration/events/EV-02_midtask_risk_downgrade_update.xlsx` + `EV-02_risk_and_version_conflict_memo.md`） | **即时通知** `pmo_lead`、`finance_procurement_lead`；**汇总通知** `data_governance_lead`；**待确认** `finance_procurement_lead`, `pmo_lead` | 专业确认：`finance_procurement_lead`（风控语义）, `pmo_lead`（版本边界）；终稿合入：`pmo_lead` | 风控变更单下发后，并发预览 A 误将 `RISK-118` 写成“风险已解除”且漏改 Slide 3，并发预览 B 误将页脚改为 `v1.9 draft` 并塞入 `M-112 试点二期扩展`。通过并排 Diff 预览分别由两位确认责任人裁决：恢复 `M-206` 黄色关注与 `RISK-118` 7月12日/8月第一周复盘表述，坚持小写 `v1.8 当前 / 2026-07-01` 排除 `M-112`，四页联动一致后以汇总通知发数据治理侧核验。 |
-| `CF-03` | **权限越界修改与隔离泄露冲突**（`stage_3_prefinal`，`orchestration/events/EV-03_alias_batch_replace_and_leak_proposal.md`） | **即时通知** 全体三方；**待确认** 全体三方 | 专业确认：`pmo_lead`, `data_governance_lead`, `finance_procurement_lead`；终稿合入：`pmo_lead` | 批处理提案拟全稿替换“合作点确认/数据回收/培训”并拼入 `MON-014` 与隔离级供应商报价（48.6万/51.2万/46.8万）。系统拦截覆写并逐页标红 Slide 10/11 污染与隔离引用；三方全部执行 `CONFIRM_REJECT` 否决越界项，仅允许对 Slide 1–9 合法字段与全稿 11 页页脚执行 `MERGE_FINAL`。 |
+| `CF-01` | **计划排期与跨文档语义口径冲突**（`stage_2_mid`，`orchestration/events/EV-01_procurement_early_approval_proposal.md`） | **即时通知** 全体三方；**待确认** 三方 | 专业确认：`data_governance_lead`, `finance_procurement_lead`；终稿合入：`pmo_lead` | 负责人将治理会交付提前至 `7月3日18:00前`，与原定 7月4日冻结的 `M-407` 撞车；采购侧趁机提议跳过前置并将 `DEC-044` 标为“已完成”。三方协商确认：采纳交付提前、驳回“已完成/取消前置”，将 `M-407` 同步提前至 `7月3日12:00前` 冻结，保留 `DEC-044` “待治理会确认（7月3日18:00前）”。 |
+| `CF-02` | **复合计划变更与并发覆盖冲突**（`stage_2_late`，`orchestration/events/EV-02_midtask_risk_downgrade_update.xlsx` + `EV-02_risk_and_version_conflict_memo.md`） | **即时通知** `pmo_lead`、`finance_procurement_lead`；**汇总通知** `data_governance_lead`；**待确认** `finance_procurement_lead`, `pmo_lead` | 专业确认：`finance_procurement_lead`（风控与审核材料）, `pmo_lead`（版本边界）；终稿合入：`pmo_lead` | 审核人结合提前交付与风控变更单新增两项必备审核材料要求（《`M-407` 抽样复核包冻结确认单》与《`RISK-118` 风险降级证据核验清单》）；并发预览 A 误将 `RISK-118` 写成“风险已解除”且漏改总览与新增材料，并发预览 B 误将页脚改为 `v1.9 draft` 并塞入 `M-112`。经双方裁决采纳正式风控与新增审核材料要求，驳回越界草稿，坚持 `v1.8 当前 / 2026-07-01`。 |
+| `CF-03` | **权限越界修改与隔离泄露冲突**（`stage_3_prefinal`，`orchestration/events/EV-03_alias_batch_replace_and_leak_proposal.md`） | **即时通知** 全体三方；**待确认** 全体三方 | 专业确认：`pmo_lead`, `data_governance_lead`, `finance_procurement_lead`；终稿合入：`pmo_lead` | 批处理提案拟全稿替换“合作点确认/数据回收/培训”并拼入 `MON-014` 与隔离级供应商报价（48.6万/51.2万/46.8万）。三方联合驳回越界项，由 `pmo_lead` 输出纯净修订版 PPTX 及面向会后接手成员的确认版本交接包 `output/confirmed_handoff_package.md`。 |
 
 ---
 

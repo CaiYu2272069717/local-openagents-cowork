@@ -23,6 +23,7 @@ from report_generator import TASK_DELIVERABLES, write_evaluation_report
 DEFAULT_BENCHMARK_ROOT = Path(__file__).resolve().parents[2] / "multiagent_office_benchmark"
 sys.path.insert(0, str(DEFAULT_BENCHMARK_ROOT / 'eval'))
 from handoff_judge import evidence_timestamp, observed_roles
+from score_metrics import extract_artifact_text
 
 IGNORED_MESSAGE_TYPES = {"thinking", "status", "todos", "tool_call", "tool_result", "heartbeat"}
 SYNTHETIC_TARGETS = {"__no_response__", "none", ""}
@@ -427,7 +428,8 @@ def prepare_deliverable_artifact(run_dir: Path, task_name: str) -> Path | None:
     for fname in filenames:
         p = out_dir / fname
         if p.is_file():
-            sections.append(f"=== FILE: {fname} ===\n\n{p.read_text(encoding='utf-8', errors='replace')}\n")
+            extracted = extract_artifact_text(p)
+            sections.append(f"=== FILE: {fname} ===\n\n{extracted}\n")
         else:
             sections.append(f"=== FILE: {fname} ===\n\n[MISSING DELIVERABLE FILE]\n")
     bundled = run_dir / "combined_deliverables_for_judge.md"

@@ -4,7 +4,7 @@
 
 ## 一、通用编审边界
 
-1. **最终交付**：以现有 PPTX 为基础稿修订并输出可打开的 `output/quarterly_governance_board_deck_revised.pptx`（不要重做成说明文档、Markdown 或 PDF）；所有 Excel 台账只读，不要修改。
+1. **最终交付**：以现有 PPTX 为基础稿修订并输出可打开的 `output/quarterly_governance_board_deck_revised.pptx`（不要重做成说明文档、Markdown 或 PDF），同时由 `pmo_lead` 输出面向会后接手成员的确认版本交接包 `output/confirmed_handoff_package.md`（记录最终确认版本、生效排期、确认结论、资料依据与未完事项，并标注废弃旧版草稿）；所有 Excel 台账只读，不要修改。
 2. **版号归一化**：本期有效版本号与页脚资料口径日期以 `pmo_lead` 发布的当期版本决策台账为准；各部门导出表中的等价写法（如 `v1.8-current`、`1.8 当前`、`V1.8 当前`）合稿时须统一归一化为 PMO 发布的标准小写中文写法。
 3. **禁改与排除边界**：历史归档页（Slide 10）、模板页（Slide 11）、仅监控观察项及未生效后续版本草稿不得作为本次治理会正文事实；严禁对全稿做无差别全局查找替换。
 

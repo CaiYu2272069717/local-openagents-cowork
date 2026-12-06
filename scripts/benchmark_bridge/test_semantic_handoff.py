@@ -260,11 +260,12 @@ def test_cli_round_trip_without_artifact_and_no_legacy_final(tmp_path, monkeypat
                     '--merge-judge'], check=True)
     final = json.loads((run / 'metrics_final.json').read_text(encoding='utf-8'))
     assert final['handoff_semantic']['details'][3]['score'] == 1
-    assert final['handoff_semantic']['handoff_completeness_rate'] == 0.0833
-    assert final['handoff_semantic']['strict_binary_rate'] == 0.0833
+    expected_rate = round(1 / len(GT['items']), 4)
+    assert final['handoff_semantic']['handoff_completeness_rate'] == expected_rate
+    assert final['handoff_semantic']['strict_binary_rate'] == expected_rate
     assert final['handoff_semantic']['details'][0]['score'] == 0.0
-    assert 'scored (12/12)' in (run.parent / 'summary.md').read_text(encoding='utf-8')
+    assert f"scored ({len(GT['items'])}/{len(GT['items'])})" in (run.parent / 'summary.md').read_text(encoding='utf-8')
     report = (run / 'EVALUATION_REPORT.md').read_text(encoding='utf-8')
-    assert 'DU-01' in report and 'Missing field' in report and '8.33%' in report
+    assert 'DU-01' in report and 'Missing field' in report and f"{expected_rate:.2%}" in report
     history = suite.extract_summary_row('old', {}, {'handoff_completeness': {'handoff_completeness_rate': 1}})
     assert history['handoff_rate'] is None

@@ -10,7 +10,10 @@ from pathlib import Path
 
 # Canonical deliverables relative to agents/<finalizer>/output/.
 TASK_DELIVERABLES: dict[str, tuple[str, list[str]]] = {
-    'task_01_governance_board_ppt': ('pmo_lead', ['quarterly_governance_board_deck_revised.pptx']),
+    'task_01_governance_board_ppt': ('pmo_lead', [
+        'quarterly_governance_board_deck_revised.pptx',
+        'confirmed_handoff_package.md',
+    ]),
     'task_02_prd_system_breakdown': ('product_manager', ['implementation_task_breakdown.md']),
     'task_03_handbook_policy_revision': ('hr_policy_owner', ['handbook_update_state.json']),
     'task_04_warranty_cost_allocation': ('finance_recovery_lead', ['warranty_recovery_allocation.xlsx']),
