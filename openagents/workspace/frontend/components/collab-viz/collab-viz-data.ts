@@ -1,4 +1,4 @@
-import type { NotificationItem, ONMEvent, WorkspaceAgent, WorkspaceFile } from '@/lib/types';
+import type { ONMEvent, WorkspaceAgent, WorkspaceFile } from '@/lib/types';
 
 export type CollabActionKind =
   | 'handoff'
@@ -9,6 +9,8 @@ export type CollabActionKind =
   | 'digest'
   | 'merge'
   | 'overwrite';
+
+export type ActorKind = 'human' | 'agent' | 'system';
 
 export interface FileLinkRef {
   label: string;
@@ -57,8 +59,11 @@ export interface SnapshotVersion {
   stage: SnapshotStage;
   contentType: string;
   size: number;
+  sizeDelta: number | null;
   uploadedBy: string;
+  actorKind: ActorKind;
   channelName: string | null;
+  status: string;
   createdAt: string | null;
   isTextPreviewable: boolean;
 }
@@ -70,20 +75,23 @@ export interface SnapshotGroup {
   versions: SnapshotVersion[];
 }
 
-export type NotificationTier = 'immediate' | 'handoff' | 'digest';
+export type FileModificationAction = 'created' | 'new_version' | 'updated' | 'deleted' | 'restored';
 
-export interface TaskNotificationEntry {
+export interface FileModificationEntry {
   id: string;
-  nativeNotificationId: string | null;
-  tier: NotificationTier;
-  action: CollabActionKind;
-  title: string;
-  message: string;
-  sender: string;
+  fileId: string;
+  logicalName: string;
+  rawFilename: string;
+  action: FileModificationAction;
+  versionLabel: string | null;
+  actorKind: ActorKind;
+  actorLabel: string;
+  actorRaw: string;
   channelName: string | null;
-  conflictId: string | null;
-  fileRefs: FileLinkRef[];
-  isRead: boolean;
+  size: number | null;
+  sizeDelta: number | null;
+  stage: SnapshotStage;
+  isTextPreviewable: boolean;
   timestamp: number;
 }
 
@@ -98,6 +106,18 @@ const IGNORED_MSG_TYPES = new Set(['thinking', 'status', 'todos', 'tool_call', '
 const SYNTHETIC_TARGETS = new Set(['__no_response__', 'none', '']);
 const FILE_LINK_RE = /\[([^\]\n]+)\]\(\/v1\/files\/([^)\s]+)\)/g;
 const CONFLICT_RE = /\b(CF-\d{2}|EV-\d{2})\b/i;
+const UPLOAD_TIMESTAMP_PREFIX_RE = /^\d{8}_\d{6}_/;
+
+/**
+ * Strip workspace folder prefixes (e.g. `people/<email>/`, `uploaded_files/`)
+ * and backend-generated `YYYYMMDD_HHMMSS_` upload timestamps so repeated uploads
+ * of the same logical file group into a single version chain.
+ */
+export function normalizeLogicalFilename(rawFilename: string): string {
+  const leaf = (rawFilename || '').split('/').pop()?.trim() || rawFilename || 'untitled';
+  const stripped = leaf.replace(UPLOAD_TIMESTAMP_PREFIX_RE, '');
+  return stripped || leaf;
+}
 
 export function extractFileRefs(content: string): FileLinkRef[] {
   const refs: FileLinkRef[] = [];
@@ -147,6 +167,35 @@ export function classifyCollabAction(event: ONMEvent): CollabActionKind {
   return 'handoff';
 }
 
+function shortRoleDisplay(raw: string): string {
+  return raw
+    .replace(/^task-\d+-/i, '')
+    .replace(/-[0-9a-f]{4}$/i, '');
+}
+
+export function resolveActor(raw: string | null | undefined, fallbackLabel?: string | null): {
+  kind: ActorKind;
+  label: string;
+} {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || trimmed === 'system' || trimmed === 'unknown') {
+    return { kind: 'system', label: fallbackLabel || '系统' };
+  }
+  if (trimmed.startsWith('human:')) {
+    const email = trimmed.slice('human:'.length);
+    const short = email.includes('@') ? email.split('@')[0] : email;
+    return { kind: 'human', label: fallbackLabel || short };
+  }
+  if (trimmed.startsWith('openagents:') || trimmed.startsWith('agent:')) {
+    const name = trimmed.slice(trimmed.indexOf(':') + 1);
+    return { kind: 'agent', label: fallbackLabel || shortRoleDisplay(name) };
+  }
+  if (trimmed.includes('@')) {
+    return { kind: 'human', label: fallbackLabel || trimmed.split('@')[0] };
+  }
+  return { kind: 'agent', label: fallbackLabel || shortRoleDisplay(trimmed) };
+}
+
 function normalizeNodeIdentity(raw: string): { id: string; kind: 'human' | 'agent' | 'workspace'; label: string } {
   const trimmed = raw.trim();
   if (trimmed.startsWith('human:')) {
@@ -162,12 +211,6 @@ function normalizeNodeIdentity(raw: string): { id: string; kind: 'human' | 'agen
     return { id: 'workspace:shared', kind: 'workspace', label: '共享工作区' };
   }
   return { id: `agent:${trimmed}`, kind: 'agent', label: trimmed };
-}
-
-function shortRoleDisplay(raw: string): string {
-  return raw
-    .replace(/^task-\d+-/i, '')
-    .replace(/-[0-9a-f]{4}$/i, '');
 }
 
 export function buildFlowGraph(events: ONMEvent[], agents: WorkspaceAgent[]): FlowGraph {
@@ -258,7 +301,6 @@ export function buildFlowGraph(events: ONMEvent[], agents: WorkspaceAgent[]): Fl
           toIds.push(tid);
         }
       }
-      // Also pick explicit @mentions in channel content
       for (const name of knownAgentNames) {
         if (content.includes(`@${name}`)) {
           const tid = `agent:${name}`;
@@ -312,13 +354,13 @@ function isTextContent(filename: string, contentType: string): boolean {
 
 export function buildSnapshotGroups(files: WorkspaceFile[]): SnapshotGroup[] {
   const grouped = new Map<string, WorkspaceFile[]>();
-  const active = files.filter((f) => f.status !== 'deleted' && !f.filename.endsWith('/.keep'));
+  const visible = files.filter((f) => !f.filename.endsWith('/.keep'));
 
-  for (const file of active) {
-    const baseName = file.filename.split('/').pop() || file.filename;
-    const existing = grouped.get(baseName) ?? [];
+  for (const file of visible) {
+    const logicalName = normalizeLogicalFilename(file.filename);
+    const existing = grouped.get(logicalName) ?? [];
     existing.push(file);
-    grouped.set(baseName, existing);
+    grouped.set(logicalName, existing);
   }
 
   const groups: SnapshotGroup[] = [];
@@ -326,22 +368,29 @@ export function buildSnapshotGroups(files: WorkspaceFile[]): SnapshotGroup[] {
     const sorted = [...list].sort((a, b) => {
       const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-      return ta - tb;
+      return ta - tb || a.id.localeCompare(b.id);
     });
-    const versions: SnapshotVersion[] = sorted.map((f, idx) => ({
-      id: `${f.id}`,
-      fileId: f.id,
-      filename: f.filename,
-      baseName,
-      versionLabel: `v${idx + 1}`,
-      stage: inferSnapshotStage(f.filename),
-      contentType: f.contentType || 'application/octet-stream',
-      size: f.size,
-      uploadedBy: f.ownerLabel || shortRoleDisplay(f.uploadedBy || 'unknown'),
-      channelName: f.channelName,
-      createdAt: f.createdAt,
-      isTextPreviewable: isTextContent(f.filename, f.contentType || ''),
-    }));
+    const versions: SnapshotVersion[] = sorted.map((f, idx) => {
+      const prev = idx > 0 ? sorted[idx - 1] : null;
+      const actor = resolveActor(f.uploadedBy || f.owner, f.ownerLabel);
+      return {
+        id: f.id,
+        fileId: f.id,
+        filename: f.filename,
+        baseName,
+        versionLabel: `v${idx + 1}`,
+        stage: inferSnapshotStage(baseName),
+        contentType: f.contentType || 'application/octet-stream',
+        size: f.size,
+        sizeDelta: prev ? f.size - prev.size : null,
+        uploadedBy: actor.label,
+        actorKind: actor.kind,
+        channelName: f.channelName,
+        status: f.status,
+        createdAt: f.createdAt,
+        isTextPreviewable: isTextContent(baseName, f.contentType || ''),
+      };
+    });
     const latest = versions[versions.length - 1];
     groups.push({
       key: baseName,
@@ -351,103 +400,119 @@ export function buildSnapshotGroups(files: WorkspaceFile[]): SnapshotGroup[] {
     });
   }
 
-  // Final deliverables first, then previews, then others
   const stageOrder: Record<SnapshotStage, number> = { final: 0, preview: 1, baseline: 2, attachment: 3 };
-  return groups.sort((a, b) => stageOrder[a.latestStage] - stageOrder[b.latestStage] || a.baseName.localeCompare(b.baseName));
+  return groups.sort(
+    (a, b) => stageOrder[a.latestStage] - stageOrder[b.latestStage] || a.baseName.localeCompare(b.baseName),
+  );
 }
 
-export function buildTaskNotifications(
-  nativeNotifications: NotificationItem[],
-  events: ONMEvent[],
-): TaskNotificationEntry[] {
-  const entries: TaskNotificationEntry[] = [];
+function extractChannelFromTarget(target: string | null | undefined): string | null {
+  if (!target) return null;
+  if (target.startsWith('channel/')) return target.slice('channel/'.length);
+  return target === 'core' ? null : target;
+}
 
-  for (const n of nativeNotifications) {
-    const tier: NotificationTier =
-      n.priority === 'high' || n.kind === 'approval' ? 'immediate' : n.priority === 'low' ? 'digest' : 'handoff';
-    const action: CollabActionKind =
-      n.kind === 'approval'
-        ? n.approvalStatus === 'approved'
-          ? 'approve'
-          : n.approvalStatus === 'rejected'
-            ? 'reject'
-            : 'immediate'
-        : tier === 'immediate'
-          ? 'immediate'
-          : 'digest';
-    entries.push({
-      id: `native:${n.id}`,
-      nativeNotificationId: n.id,
-      tier,
-      action,
-      title: n.title || '工作区通知',
-      message: n.message,
-      sender: shortRoleDisplay(n.createdBy || 'system'),
-      channelName: n.channelName,
-      conflictId: extractConflictTag(`${n.title} ${n.message}`, {}),
-      fileRefs: extractFileRefs(n.message || ''),
-      isRead: n.isRead,
-      timestamp: n.createdAt ? new Date(n.createdAt).getTime() : 0,
+export function buildFileModificationHistory(
+  files: WorkspaceFile[],
+  fileEvents: ONMEvent[],
+): FileModificationEntry[] {
+  const groups = buildSnapshotGroups(files);
+  const versionByFileId = new Map<string, SnapshotVersion>();
+  const fileById = new Map<string, WorkspaceFile>();
+  for (const f of files) fileById.set(f.id, f);
+
+  const entries: FileModificationEntry[] = [];
+  const uploadedFileIds = new Set<string>();
+
+  for (const group of groups) {
+    group.versions.forEach((ver, idx) => {
+      versionByFileId.set(ver.fileId, ver);
+      uploadedFileIds.add(ver.fileId);
+      const rawFile = fileById.get(ver.fileId);
+      const ts = ver.createdAt ? new Date(ver.createdAt).getTime() : 0;
+      entries.push({
+        id: `file:${ver.fileId}`,
+        fileId: ver.fileId,
+        logicalName: group.baseName,
+        rawFilename: ver.filename,
+        action: idx === 0 ? 'created' : 'new_version',
+        versionLabel: ver.versionLabel,
+        actorKind: ver.actorKind,
+        actorLabel: ver.uploadedBy,
+        actorRaw: rawFile?.uploadedBy || rawFile?.owner || ver.uploadedBy,
+        channelName: ver.channelName,
+        size: ver.size,
+        sizeDelta: ver.sizeDelta,
+        stage: ver.stage,
+        isTextPreviewable: ver.isTextPreviewable,
+        timestamp: ts,
+      });
     });
   }
 
-  for (const ev of events) {
-    if (ev.type !== 'workspace.message.posted') continue;
+  for (const ev of fileEvents) {
     const payload = (ev.payload ?? {}) as Record<string, unknown>;
-    const metadata = (ev.metadata ?? {}) as Record<string, unknown>;
-    const msgType = String(payload.message_type ?? '').toLowerCase();
-    if (IGNORED_MSG_TYPES.has(msgType)) continue;
-    const content = String(payload.content ?? payload.text ?? '').trim();
-    if (!content) continue;
+    const fileId = String(payload.file_id ?? '').trim();
+    const rawFilename = String(payload.filename ?? '');
+    if (rawFilename.endsWith('/.keep')) continue;
 
-    const action = classifyCollabAction(ev);
-    const conflictId = extractConflictTag(content, metadata);
-    const fileRefs = extractFileRefs(content);
-    const isStimulus = metadata.bridge_event === 'INBOX_WAKEUP';
-    const isKickoff = metadata.bridge_event === 'KICKOFF_PROMPT';
-    if (isKickoff) continue;
-
-    let tier: NotificationTier;
-    if (isStimulus || action === 'immediate' || action === 'reject' || action === 'overwrite' || conflictId) {
-      tier = 'immediate';
-    } else if (action === 'preview' || action === 'merge' || action === 'approve' || fileRefs.length > 0) {
-      tier = 'handoff';
-    } else {
-      tier = 'digest';
+    if (ev.type === 'workspace.file.uploaded') {
+      // Avoid duplicating uploads already represented by FileRecord versions.
+      if (fileId && uploadedFileIds.has(fileId)) continue;
+      const logicalName = normalizeLogicalFilename(rawFilename);
+      const actor = resolveActor(ev.source);
+      const size = typeof payload.size === 'number' ? payload.size : null;
+      entries.push({
+        id: `event:${ev.id}`,
+        fileId,
+        logicalName,
+        rawFilename,
+        action: 'created',
+        versionLabel: null,
+        actorKind: actor.kind,
+        actorLabel: actor.label,
+        actorRaw: ev.source || 'unknown',
+        channelName: extractChannelFromTarget(ev.target),
+        size,
+        sizeDelta: null,
+        stage: inferSnapshotStage(logicalName),
+        isTextPreviewable: isTextContent(logicalName, String(payload.content_type ?? '')),
+        timestamp: ev.timestamp,
+      });
+      continue;
     }
 
-    const fromNorm = normalizeNodeIdentity(ev.source || 'system');
-    const targetRaw = String(ev.target || '');
-    const channelName = targetRaw.startsWith('channel/') ? targetRaw.slice('channel/'.length) : null;
-    const title = isStimulus
-      ? `收到新的补充材料${conflictId ? ` (${conflictId})` : ''}`
-      : action === 'merge'
-        ? '最终交付物已生成'
-        : action === 'preview'
-          ? '提交非冲突修改预览'
-          : action === 'reject'
-            ? `冲突异议 / 驳回${conflictId ? ` (${conflictId})` : ''}`
-            : action === 'approve'
-              ? `确认通过${conflictId ? ` (${conflictId})` : ''}`
-              : '角色协作同步';
+    let action: FileModificationAction | null = null;
+    if (ev.type === 'workspace.file.updated') action = 'updated';
+    else if (ev.type === 'workspace.file.deleted') action = 'deleted';
+    else if (ev.type === 'workspace.file.restored') action = 'restored';
+    if (!action) continue;
+
+    const ver = fileId ? versionByFileId.get(fileId) : undefined;
+    const logicalName = ver?.baseName || normalizeLogicalFilename(rawFilename);
+    const actor = resolveActor(ev.source);
+    const size = typeof payload.size === 'number' ? payload.size : ver?.size ?? null;
 
     entries.push({
       id: `event:${ev.id}`,
-      nativeNotificationId: null,
-      tier,
+      fileId,
+      logicalName,
+      rawFilename: rawFilename || ver?.filename || logicalName,
       action,
-      title,
-      message: content.length > 220 ? `${content.slice(0, 219)}…` : content,
-      sender: fromNorm.kind === 'agent' ? shortRoleDisplay(fromNorm.label) : fromNorm.label,
-      channelName,
-      conflictId,
-      fileRefs,
-      isRead: false,
+      versionLabel: ver?.versionLabel ?? null,
+      actorKind: actor.kind,
+      actorLabel: actor.label,
+      actorRaw: ev.source || 'unknown',
+      channelName: extractChannelFromTarget(ev.target) ?? ver?.channelName ?? null,
+      size,
+      sizeDelta: null,
+      stage: ver?.stage ?? inferSnapshotStage(logicalName),
+      isTextPreviewable: ver?.isTextPreviewable ?? isTextContent(logicalName, String(payload.content_type ?? '')),
       timestamp: ev.timestamp,
     });
   }
 
-  return entries.sort((a, b) => b.timestamp - a.timestamp);
+  return entries.sort((a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id));
 }
 
 export function computeLineDiff(beforeText: string, afterText: string): DiffLine[] {

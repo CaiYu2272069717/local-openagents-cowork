@@ -1193,6 +1193,56 @@ class WorkspaceApi {
     return `${API_URL}/v1/files/${fileId}${qs ? `?${qs}` : ''}`;
   }
 
+  /** Fetch workspace-wide messages, file records, and file lifecycle events for collaboration visualization. */
+  async getCollabOverview(limit = 500): Promise<{
+    events: ONMEvent[];
+    fileEvents: ONMEvent[];
+    files: WorkspaceFile[];
+  }> {
+    const params = new URLSearchParams({
+      network: this.workspaceId,
+      limit: String(limit),
+    });
+    const raw = await this.request<{
+      events?: ONMEvent[];
+      file_events?: ONMEvent[];
+      files?: Record<string, unknown>[];
+    }>(`/v1/collab/overview?${params.toString()}`);
+    return {
+      events: raw.events || [],
+      fileEvents: raw.file_events || [],
+      files: (raw.files || []).map(mapFileResponse),
+    };
+  }
+
+  /** Read-only workspace-member fetch for files displayed in global collaboration history. */
+  async fetchCollabFile(fileId: string, signal?: AbortSignal): Promise<Response> {
+    const headers: Record<string, string> = {};
+    if (this.token) headers['X-Workspace-Token'] = this.token;
+    if (this.bearerToken) headers.Authorization = `Bearer ${this.bearerToken}`;
+    const params = new URLSearchParams({ network: this.workspaceId });
+    const response = await fetch(
+      `${API_URL}/v1/collab/files/${encodeURIComponent(fileId)}?${params.toString()}`,
+      { headers, signal, cache: 'no-store' },
+    );
+    if (!response.ok) throw new Error(`File download failed (${response.status})`);
+    return response;
+  }
+
+  /** Download a file from the global collaboration history view. */
+  async downloadCollabFile(fileId: string, filename?: string): Promise<void> {
+    const response = await this.fetchCollabFile(fileId);
+    const name = filename || dispositionFilename(response.headers.get('content-disposition'));
+    const url = URL.createObjectURL(await response.blob());
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = name?.split('/').pop() || 'download';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
   /** Delete a file. */
   async deleteFile(fileId: string): Promise<void> {
     await this.request<unknown>(`/v1/files/${fileId}`, { method: 'DELETE' });
