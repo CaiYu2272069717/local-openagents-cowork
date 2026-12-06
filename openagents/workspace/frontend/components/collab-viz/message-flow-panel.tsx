@@ -21,7 +21,7 @@ import type { CollabActionKind, FlowEdge, FlowGraph, FlowNode } from './collab-v
 
 interface MessageFlowPanelProps {
   graph: FlowGraph;
-  onOpenFiles: () => void;
+  onOpenFileHistory: (fileId?: string) => void;
 }
 
 const ACTION_STYLE: Record<
@@ -119,7 +119,7 @@ function curvedPath(x1: number, y1: number, x2: number, y2: number, bend: number
   return `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
 }
 
-export function MessageFlowPanel({ graph, onOpenFiles }: MessageFlowPanelProps) {
+export function MessageFlowPanel({ graph, onOpenFileHistory }: MessageFlowPanelProps) {
   const totalRounds = graph.edges.length;
   const [currentRound, setCurrentRound] = useState<number>(totalRounds);
   const [showAll, setShowAll] = useState<boolean>(false);
@@ -172,16 +172,21 @@ export function MessageFlowPanel({ graph, onOpenFiles }: MessageFlowPanelProps) 
               </span>
             ))}
           </div>
-          {selectedNodeId && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-[11px] text-[#3370FF]"
-              onClick={() => setSelectedNodeId(null)}
-            >
-              清除节点筛选
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            <span className="rounded-full border border-[#3370FF]/25 bg-[#3370FF]/8 px-2 py-0.5 text-[10px] font-medium text-[#3370FF]">
+              全局视角 · 频道 + 全员私聊
+            </span>
+            {selectedNodeId && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-[11px] text-[#3370FF]"
+                onClick={() => setSelectedNodeId(null)}
+              >
+                清除节点筛选
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* SVG Topology Stage */}
@@ -453,6 +458,9 @@ export function MessageFlowPanel({ graph, onOpenFiles }: MessageFlowPanelProps) 
                 <span className="font-medium text-foreground">{activeEdge.fromLabel}</span>
                 <ArrowRight className="size-3 text-muted-foreground" />
                 <span className="font-medium text-foreground">{activeEdge.toLabels.join('、')}</span>
+                <span className="rounded bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  {activeEdge.isDirect ? '私聊' : `#${activeEdge.channelName || 'shared'}`}
+                </span>
                 {activeEdge.conflictId && (
                   <Badge variant="outline" className="ms-auto h-5 border-rose-500/30 bg-rose-500/10 px-1.5 font-mono text-[10px] text-rose-700 dark:text-rose-300">
                     {activeEdge.conflictId}
@@ -468,7 +476,7 @@ export function MessageFlowPanel({ graph, onOpenFiles }: MessageFlowPanelProps) 
                     <button
                       key={ref.fileId}
                       type="button"
-                      onClick={onOpenFiles}
+                      onClick={() => onOpenFileHistory(ref.fileId)}
                       className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px] text-[#3370FF] hover:bg-[#3370FF]/5"
                     >
                       <FileText className="size-3" />
@@ -511,8 +519,11 @@ export function MessageFlowPanel({ graph, onOpenFiles }: MessageFlowPanelProps) 
                       <span className="truncate font-medium text-foreground">{edge.fromLabel}</span>
                       <ArrowRight className="size-2.5 shrink-0 text-muted-foreground" />
                       <span className="truncate text-muted-foreground">{edge.toLabels.join(', ')}</span>
+                      <span className="ms-auto shrink-0 rounded bg-muted px-1 py-0.2 font-mono text-[9px] text-muted-foreground">
+                        {edge.isDirect ? '私聊' : '频道'}
+                      </span>
                       <span
-                        className="ms-auto size-2 shrink-0 rounded-full"
+                        className="size-2 shrink-0 rounded-full"
                         style={{ backgroundColor: style.stroke }}
                         title={style.label}
                       />

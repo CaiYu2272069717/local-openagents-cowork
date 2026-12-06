@@ -1,65 +1,43 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, History, Network, RefreshCw } from 'lucide-react';
+import { History, Network, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AppHeaderTitle, AppHeaderActions } from '@/components/layout/app-header';
-import { useLayout } from '@/components/layout/layout-context';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useLiveStream } from '@/lib/live-stream-context';
 import { workspaceApi } from '@/lib/api';
-import type { ONMEvent } from '@/lib/types';
+import type { ONMEvent, WorkspaceFile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import {
+  buildFileModificationHistory,
   buildFlowGraph,
   buildSnapshotGroups,
-  buildTaskNotifications,
 } from './collab-viz-data';
 import { MessageFlowPanel } from './message-flow-panel';
-import { SnapshotViewPanel } from './snapshot-view-panel';
-import { TaskNotificationsPanel } from './task-notifications-panel';
+import { FileHistoryPanel } from './file-history-panel';
 
-export type CollabVizTab = 'flow' | 'snapshots' | 'notifications';
+export type CollabVizTab = 'flow' | 'history';
 
 export function CollabVizView() {
-  const {
-    workspace,
-    agents,
-    files,
-    notifications,
-    setCurrentSessionId,
-    refreshFiles,
-    refreshNotifications,
-    markNotificationRead,
-    markAllNotificationsRead,
-  } = useWorkspace();
-  const { openView } = useLayout();
+  const { workspace, agents } = useWorkspace();
   const { stream } = useLiveStream();
 
   const [activeTab, setActiveTab] = useState<CollabVizTab>('flow');
+  const [focusedFileId, setFocusedFileId] = useState<string | null>(null);
   const [events, setEvents] = useState<ONMEvent[]>([]);
+  const [fileEvents, setFileEvents] = useState<ONMEvent[]>([]);
+  const [globalFiles, setGlobalFiles] = useState<WorkspaceFile[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const loadWorkspaceEvents = useCallback(async () => {
+  const loadGlobalOverview = useCallback(async () => {
     if (!workspace?.workspaceId) return;
     setLoading(true);
     try {
-      const collected: ONMEvent[] = [];
-      let after: string | undefined;
-      for (let page = 0; page < 4; page++) {
-        const res = await workspaceApi.pollEvents({
-          type: 'workspace.message',
-          sort: 'asc',
-          limit: 200,
-          after,
-          excludeMessageTypes: ['thinking', 'status', 'todos'],
-        });
-        if (!res.events.length) break;
-        collected.push(...res.events);
-        if (!res.has_more || res.events.length < 200) break;
-        after = res.events[res.events.length - 1].id;
-      }
-      setEvents(collected);
+      const data = await workspaceApi.getCollabOverview(500);
+      setEvents(data.events);
+      setFileEvents(data.fileEvents);
+      setGlobalFiles(data.files);
     } catch {
       /* keep prior snapshot if offline */
     } finally {
@@ -68,53 +46,39 @@ export function CollabVizView() {
   }, [workspace?.workspaceId]);
 
   useEffect(() => {
-    void loadWorkspaceEvents();
-    void refreshFiles();
-    void refreshNotifications();
-  }, [loadWorkspaceEvents, refreshFiles, refreshNotifications]);
+    void loadGlobalOverview();
+  }, [loadGlobalOverview]);
 
   // Auto-refresh on live SSE events (or periodic 10s poll when SSE is off in SQLite mode)
   useEffect(() => {
     if (stream) {
       return stream.onEvent(() => {
-        void loadWorkspaceEvents();
+        void loadGlobalOverview();
       });
     }
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void loadWorkspaceEvents();
+        void loadGlobalOverview();
       }
     }, 10_000);
     return () => clearInterval(timer);
-  }, [stream, loadWorkspaceEvents]);
+  }, [stream, loadGlobalOverview]);
 
   const flowGraph = useMemo(() => buildFlowGraph(events, agents), [events, agents]);
-  const snapshotGroups = useMemo(() => buildSnapshotGroups(files), [files]);
-  const taskNotifications = useMemo(
-    () => buildTaskNotifications(notifications, events),
-    [notifications, events],
+  const snapshotGroups = useMemo(() => buildSnapshotGroups(globalFiles), [globalFiles]);
+  const historyEntries = useMemo(
+    () => buildFileModificationHistory(globalFiles, fileEvents),
+    [globalFiles, fileEvents],
   );
 
-  const immediateCount = useMemo(
-    () => taskNotifications.filter((n) => n.tier === 'immediate').length,
-    [taskNotifications],
-  );
-
-  const handleRefreshAll = () => {
-    void loadWorkspaceEvents();
-    void refreshFiles();
-    void refreshNotifications();
-  };
-
-  const handleJumpToChannel = (channelName: string) => {
-    setCurrentSessionId(channelName);
-    openView('threads');
-  };
+  const handleOpenFileHistory = useCallback((fileId?: string) => {
+    if (fileId) setFocusedFileId(fileId);
+    setActiveTab('history');
+  }, []);
 
   const tabs: { id: CollabVizTab; label: string; icon: typeof Network; badge?: number }[] = [
-    { id: 'flow', label: 'Agent 信息流', icon: Network, badge: flowGraph.edges.length },
-    { id: 'snapshots', label: '快照视图', icon: History, badge: snapshotGroups.length },
-    { id: 'notifications', label: '任务通知', icon: Bell, badge: immediateCount || taskNotifications.length },
+    { id: 'flow', label: '全局信息流', icon: Network, badge: flowGraph.edges.length },
+    { id: 'history', label: '文件修改历史', icon: History, badge: historyEntries.length },
   ];
 
   return (
@@ -133,7 +97,7 @@ export function CollabVizView() {
           variant="ghost"
           size="sm"
           className="h-7 gap-1.5 text-xs text-muted-foreground"
-          onClick={handleRefreshAll}
+          onClick={() => void loadGlobalOverview()}
           disabled={loading}
         >
           <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
@@ -141,7 +105,7 @@ export function CollabVizView() {
         </Button>
       </AppHeaderActions>
 
-      {/* Feishu-style Segmented Sub-Navigation */}
+      {/* Segmented Sub-Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card/70 px-5 py-2.5">
         <div className="inline-flex items-center gap-1 rounded-lg bg-muted/70 p-1">
           {tabs.map((tab) => {
@@ -178,13 +142,13 @@ export function CollabVizView() {
 
         <div className="hidden items-center gap-4 text-xs text-muted-foreground md:flex">
           <span>
-            协作轮次：<strong className="font-mono text-foreground">{flowGraph.edges.length}</strong>
+            全局协作轮次：<strong className="font-mono text-foreground">{flowGraph.edges.length}</strong>
           </span>
           <span>
-            文档快照：<strong className="font-mono text-foreground">{snapshotGroups.length}</strong>
+            追踪文件：<strong className="font-mono text-foreground">{snapshotGroups.length}</strong>
           </span>
           <span>
-            即时冲突提醒：<strong className="font-mono text-amber-600 dark:text-amber-400">{immediateCount}</strong>
+            修改记录：<strong className="font-mono text-[#3370FF]">{historyEntries.length}</strong>
           </span>
         </div>
       </div>
@@ -192,16 +156,14 @@ export function CollabVizView() {
       {/* Active Visualization Panel */}
       <div className="min-h-0 flex-1 overflow-hidden">
         {activeTab === 'flow' && (
-          <MessageFlowPanel graph={flowGraph} onOpenFiles={() => setActiveTab('snapshots')} />
+          <MessageFlowPanel graph={flowGraph} onOpenFileHistory={handleOpenFileHistory} />
         )}
-        {activeTab === 'snapshots' && <SnapshotViewPanel groups={snapshotGroups} />}
-        {activeTab === 'notifications' && (
-          <TaskNotificationsPanel
-            entries={taskNotifications}
-            onJumpToChannel={handleJumpToChannel}
-            onOpenFiles={() => setActiveTab('snapshots')}
-            onMarkRead={(id) => void markNotificationRead(id)}
-            onMarkAllRead={() => void markAllNotificationsRead()}
+        {activeTab === 'history' && (
+          <FileHistoryPanel
+            groups={snapshotGroups}
+            entries={historyEntries}
+            focusedFileId={focusedFileId}
+            onClearFocus={() => setFocusedFileId(null)}
           />
         )}
       </div>
