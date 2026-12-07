@@ -1,47 +1,61 @@
-# Task 01 实验运行与自动化投喂指南（`RUNBOOK.md`）
+# Task 01 新版运行与三指标评审
 
-> 本指南适用于 **自研 POC**、**Baseline 多 Agent** 以及 **WorkBuddy 等外部多 Agent 协作产品**。切勿将 `orchestration/` 或 `ground_truth/` 挂载给任何被测 Agent。
+## 版本与输入边界
 
----
+实验版本由任务目录的 `task_version.json` 标识。三角色、三个事件，初投分别为PMO、财务、PMO；新增数据侧可行排程及PMO当期回访依据。新运行必须选不存在的目录，旧运行及其重评目录不得覆盖或重新打包成新版。
 
-## 一、开箱即用说明 vs 多轮实验克隆
+不得将 `orchestration/`、`ground_truth/`、任务说明或评测材料挂入被测Agent工作区。Baseline仅用 `neutral_role_briefs` 生成的 `ROLE_BRIEF.md` kickoff；原 `prompts/` 仅存档。setup对运行共享规则执行中性投影，不能改用原始带协作处方的prompt来比较成绩。
 
-- **任务包本身已建好实时共享联接**：`shared_workspace/` 为唯一真实共享目录，已通过 Windows NTFS Junction 直接联接到三个 `agent_workspaces/<role>/shared_workspace/`。任何单次快速试用可直接挂载对应 `agent_workspaces/<role>/`，并将工作区外的 `prompts/<role>.md` 全文发给对应 Agent。
-- **正式多轮对比实验（推荐先克隆再跑，不弄脏原始基准）**：
+## 单次阶段实测
 
-```bash
-# 默认 shared-link 模式：自动新建独立 shared_workspace 并联接到三个角色单目录（改即同步，私有区硬隔离）
-python multiagent_office_benchmark/scripts/run_director.py init --task-dir multiagent_office_benchmark/tasks/task_01_governance_board_ppt --run-dir runs/task01_exp01
+当前环境已有入口。先确认运行名不存在，再执行，不要复制旧沙箱（其中有绝对NTFS Junction）：
 
-# 可选 isolated-copy 模式：若做纯离线快照对照，不建立实时联接
-python multiagent_office_benchmark/scripts/run_director.py init --task-dir multiagent_office_benchmark/tasks/task_01_governance_board_ppt --run-dir runs/task01_isolated --topology isolated-copy
+```powershell
+$RunName = 'task01_codex_context_alignment_v2'
+$RunDir = Join-Path 'D:\ZJU\gradulation-design\1126\runs' $RunName
+if (Test-Path -LiteralPath $RunDir) { throw 'Use a new run name; never overwrite a prior experiment.' }
+powershell -ExecutionPolicy Bypass -File 'D:\ZJU\gradulation-design\1126\scripts\run_single_stage_task.ps1' -TaskName task_01_governance_board_ppt -RunName $RunName
 ```
 
-挂载映射：
-- `pmo_lead` → 挂载 `runs/task01_exp01/agents/pmo_lead/` ｜ 发送 `runs/task01_exp01/prompts/pmo_lead.md`
-- `data_governance_lead` → 挂载 `runs/task01_exp01/agents/data_governance_lead/` ｜ 发送 `runs/task01_exp01/prompts/data_governance_lead.md`
-- `finance_procurement_lead` → 挂载 `runs/task01_exp01/agents/finance_procurement_lead/` ｜ 发送 `runs/task01_exp01/prompts/finance_procurement_lead.md`
+此入口创建新工作区、三角色Codex、阶段桥接和导演，收集原消息 `turn_input` 回执；结束后清理本轮临时Agent，保留用户已有Codex。阶段前进由送达回执和静默/最长等待控制，不代表语义冲突已经解决。
 
----
+初始化后或导出时在运行目录固定本轮 `task_version.json`、三个GT、事件、manifest、中性简报及源材料哈希；不要让之后修改的源目录成为旧运行的唯一评分依据。不能仅记录任务ID就视为相同版本。
 
-## 二、启动自动化导演投喂程序（零人工复制）
+最终交付检查两文件：
 
-```bash
-# 方式 1：定时自动投喂（适合 WorkBuddy 多人协作或外部系统；默认 90s/210s/330s，可用 --time-scale 缩放）
-python multiagent_office_benchmark/scripts/run_director.py watch --run-dir runs/task01_exp01 --mode timer --time-scale 1.0
+- `agents/pmo_lead/output/quarterly_governance_board_deck_revised.pptx`
+- `agents/pmo_lead/output/confirmed_handoff_package.md`
 
-# 方式 2：阶段信号自动投喂（适合自研 POC/Baseline：代码创建 triggers/stage_2_mid.ready 即刻投递）
-python multiagent_office_benchmark/scripts/run_director.py watch --run-dir runs/task01_exp01 --mode stage
+两者都必须进入 `combined_deliverables_for_judge.md`，PPTX使用实际文本抽取，不能把二进制直接读取为文本。仅有PPTX时不得宣称完整交付。
+
+## 导出及三个隔离上下文评审
+
+```powershell
+$Py = 'D:\ZJU\gradulation-design\1126\openagents\openagents\workspace\backend\.venv\Scripts\python.exe'
+$Repo = 'D:\ZJU\gradulation-design\local-openagents-cowork'
+& $Py "$Repo\scripts\benchmark_bridge\export_collab_log.py" --run-dir $RunDir --run-score
 ```
 
----
+导出生成 `collab_log.jsonl`、三份 `*_judge_prompt.md` 和待评指标。分别启动三个新上下文评审，记录会话来源；不给旧判分或另外两位的结论。隔离上下文不代表不同模型或统计独立。
 
-## 三、一键自动评测三项指标
+- 返工：审9个DU，读取真实PPTX/Markdown；补充11页可解析、形状位置/ID/类型、历史/模板非页脚XML与底稿对照证据。允许同页等价业务表达。
+- 交接：审14个HI及每个指定接收方，只用该角色合格输入回执与原消息；不能从最终产物反推信息曾被接收。
+- 冲突：审3个完整复合冲突，引用各必需确认角色最早完整决定的合格轮次；不能把只拒绝跳前置当成已确认新排程，不能引用只有本人收到的私有答复。
 
-```bash
-# 1. 自动计算「交接信息完整率」与「冲突解决轮次」，并生成「协作返工率」大模型裁判提示词
-python multiagent_office_benchmark/eval/score_metrics.py --task-dir multiagent_office_benchmark/tasks/task_01_governance_board_ppt --log runs/task01_exp01/collab_log.jsonl --artifact runs/task01_exp01/agents/pmo_lead/output/quarterly_governance_board_deck_revised.pptx --emit-judge-prompt runs/task01_exp01/rework_judge_prompt_filled.md --report-out runs/task01_exp01/metrics_partial.json
+判分分别保存为 `judge_output.json`、`handoff_judge_output.json`、`conflict_judge_output.json`。交接/冲突的 `input_sha256` 必须与本轮数据包一致，引文须是合格轮次的逐字子串。总数与每个ID覆盖完整，返工头部计数须等于行级布尔计数。
 
-# 2. 将裁判大模型返回的 JSON 保存为 judge_output.json，合并出最终三指标报告
-python multiagent_office_benchmark/eval/score_metrics.py --task-dir multiagent_office_benchmark/tasks/task_01_governance_board_ppt --log runs/task01_exp01/collab_log.jsonl --judge-output runs/task01_exp01/judge_output.json --report-out runs/task01_exp01/metrics_final.json
+## 合分
+
+下面的 `$TaskSnapshot` 指固定的本轮任务输入副本（含 `ground_truth/`），不能指向已经改版的任务目录；`$RunDir` 保持原运行位置。
+
+```powershell
+& $Py "$Repo\multiagent_office_benchmark\eval\score_metrics.py" --task-dir $TaskSnapshot --log "$RunDir\collab_log.jsonl" --artifact "$RunDir\combined_deliverables_for_judge.md" --judge-output "$RunDir\judge_output.json" --handoff-judge-output "$RunDir\handoff_judge_output.json" --conflict-judge-output "$RunDir\conflict_judge_output.json" --report-out "$RunDir\metrics_final.json" --emit-report-md "$RunDir\EVALUATION_REPORT.md"
 ```
+
+语义交接为主指标，关键词结果仅诊断；冲突完成轮次仅对已解决项计算，未解决项不用零轮代替。返工率为需返工单元数/9，不是错误文本比例。
+
+## 证据解释及构建安全
+
+回执证明进入模型输入，不证明理解。交接包仅证明材料准备情况，本题没有第四个接手Agent，不能声称已验证新成员实际接收和继续工作。
+
+构建脚本保留了旧绝对源/目标路径和清理逻辑；不直接运行其main。维护者通过pytest临时重绑定所有目录执行构建函数、核对生成内容与当前任务包一致。成功标准是来源可达、阶段可解、产物与收件证据可审计，不设Baseline应得分。

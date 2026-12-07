@@ -1,5 +1,11 @@
 # Task 03 改造溯源与对照日志（`adaptation_log.md`）
 
+## 2026-12-07 小范围输入去剧透
+
+当前版本见 `task_version.json`。仅修改EV-01/02的非权威请求和中性简报：申请纳入说明/纪要时不直接引用PDF的排除裁决；参数提案只报拟议100元/30日/直属经理，不同时报正确原值；简报不预告正式/未变/排除项数量或后续错误选项。生成器对应事件同步更新。
+
+源PDF、DOCX、私有台账、共享结构规范、角色及收件集合、7DU/11HI/3CF、正确业务参数和真值均保持。本次是提示泄露修补，不声称已消除所有私有事实冗余、改为真实并行编辑或完成新实测。旧运行保留，修订后新运行应另行标识版本。下列为原题改造溯源记录。
+
 - **本任务 ID**：`task_03_handbook_policy_revision`
 - **官方源任务**：`workbuddy_tasksets/00_workbuddy_bench/repo/datasets/wb-bench-office-v1.0/tasks/handbook-notice-insert-L3L4-030`
 - **构建脚本**：`multiagent_office_benchmark/scripts/build_task_03.py`（只读源 `workspace.tar.gz`，不改动源仓库）

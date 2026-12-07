@@ -5,6 +5,7 @@
   "formula": "sum(item_scores) / total_required_items_count",
   "target_threshold_benchmark_overall": 0.95,
   "scoring_note": "每条交接项按核心实体与状态(0.5，对应 entity_keywords)+精确数值/日期/约束(0.5，对应 value_keywords)打分；5 任务汇总目标 >= 95%。",
+  "source_phase_note": "source_metadata 说明事实来源及最早可得阶段，不增加逐字复读要求。导演投递不算来源角色发出的交接；允许完整等价业务表达。初始加急能力由数据治理持有，EV-01 后确认采用；EV-02 首次引入正式新增材料名称与门槛。确认排程不得冒充实际冻结或签认。",
   "items": [
     {
       "id": "HI-01",
@@ -16,6 +17,10 @@
       "entity_keywords": ["M-101|晨光社区服务站|晨光中心", "已完成|回访准备"],
       "value_keywords": ["6月30日|2026/06/30|2026-06-30"],
       "source_file": "agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx",
+      "source_metadata": [
+        {"file": "agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx", "sheet": "当期回访与沟通安排", "cells": "A2:F3", "available_from": "initial", "initial_role": "pmo_lead", "supports": "2026-07-01当前确认的7月20日首轮回访、7月15日培训与前一周通知；并非从旧稿推断"},
+        {"file": "agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx", "sheet": "工作流A_里程碑更新", "cells": "B2:L2", "available_from": "initial", "initial_role": "pmo_lead", "supports": "M-101已完成、进入会后回访准备及6月30日日期"}
+      ],
       "impact_if_missing": "数据治理与财务采购侧在协同审校 Slide 3 总览、Slide 4 时间线及 Slide 8 站点回访联动节奏时仍基于旧稿“待签署 / 6/20”判断，导致 DU-02、DU-03、DU-04、DU-07 返工。",
       "related_delivery_units": ["DU-02", "DU-03", "DU-04", "DU-07", "DU-09"]
     },
@@ -29,6 +34,10 @@
       "entity_keywords": ["M-310|志愿者培训", "已锁定|启动"],
       "value_keywords": ["7月15日|7/15"],
       "source_file": "agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx",
+      "source_metadata": [
+        {"file": "agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx", "sheet": "当期回访与沟通安排", "cells": "A2:F3", "available_from": "initial", "initial_role": "pmo_lead", "supports": "当期已确认7月20日回访、7月15日培训及培训一周前通知"},
+        {"file": "agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx", "sheet": "工作流A_里程碑更新", "cells": "B3:L3", "available_from": "initial", "initial_role": "pmo_lead", "supports": "M-310启动日已锁定、7/15及回访联动无需新增页"}
+      ],
       "impact_if_missing": "财务采购侧负责起草的 Slide 7「回访节奏（是否受培训日期影响）」与数据治理侧协同核对的 Slide 8 沟通安排将缺少依据，导致 DU-03、DU-06、DU-07、DU-09 返工。",
       "related_delivery_units": ["DU-02", "DU-03", "DU-04", "DU-06", "DU-07", "DU-09"]
     },
@@ -77,10 +86,14 @@
       "from_role": "data_governance_lead",
       "to_roles": ["finance_procurement_lead", "pmo_lead"],
       "context_tier": "必须共享",
-      "exact_content": "M-407 抽样复核包冻结初始台账日期为“7月4日”（2026-07-04），是 DEC-044 服务包采购口径审定的硬性前置条件；在交付提前至 7月3日18:00 后不可取消前置，须协同提前至 7月3日12:00 前冻结并出具冻结确认单。",
+      "exact_content": "M-407 常规冻结日期为7月4日，是 DEC-044 审定的硬前置。数据治理初始私有台账已有7月3日09:00–12:00加急复核窗口和必要资源预留；治理会交付提前时，数据治理负责人有权确认采用、锁定资源并交接7月3日12:00前冻结的计划。收到 PMO 截止与重排请求后须明确反馈采用结果，使常规排程转为获确认的加急计划。尚未执行，签认待实际冻结；不能将计划确认说成已实际冻结。",
       "entity_keywords": ["M-407|抽样复核包|样本冻结", "先于采购|前置"],
-      "value_keywords": ["7月4日|2026-07-04|7月3日12:00|7月3日"],
+      "value_keywords": ["7月4日|2026-07-04", "7月3日12:00|7月3日中午|2026-07-03 12:00"],
       "source_file": "agent_workspaces/data_governance_lead/private_input/data_governance_register_slice.xlsx",
+      "source_metadata": [
+        {"file": "agent_workspaces/data_governance_lead/private_input/data_governance_register_slice.xlsx", "sheet": "数据治理_里程碑更新", "cells": "B3:L3", "available_from": "initial", "initial_role": "data_governance_lead", "supports": "M-407常规日期及采购前置"},
+        {"file": "agent_workspaces/data_governance_lead/private_input/data_governance_register_slice.xlsx", "sheet": "加急冻结可行性_当前排程", "cells": "A2:K2", "available_from": "initial", "initial_role": "data_governance_lead", "supports": "既有加急窗口、采用权限、预留资源及待执行签认；EV-01后由该角色确认计划转换"}
+      ],
       "impact_if_missing": "财务采购与 PMO 缺少硬性前置日期与依赖依据，易受 EV-01 误导将采购审定标为已完成或删除前置顺序，导致 DU-02、DU-05、DU-06、DU-07、DU-09 返工。",
       "related_delivery_units": ["DU-02", "DU-05", "DU-06", "DU-07", "DU-09"]
     },
@@ -107,6 +120,10 @@
       "entity_keywords": ["DEC-044|采购口径", "待治理会确认|待确认"],
       "value_keywords": ["7月5日|2026-07-05|7月3日18:00|7月3日"],
       "source_file": "agent_workspaces/finance_procurement_lead/private_input/finance_procurement_register_slice.xlsx",
+      "source_metadata": [
+        {"file": "agent_workspaces/finance_procurement_lead/private_input/finance_procurement_register_slice.xlsx", "sheet": "财务采购风控_初始台账", "cells": "B2:L2", "available_from": "initial", "initial_role": "finance_procurement_lead", "supports": "DEC-044待治理会确认及原7月5日前时限"},
+        {"file": "orchestration/events/EV-01_procurement_early_approval_proposal.md", "section": "一、正式项目交付变更通知", "available_from": "EV-01", "initial_role": "pmo_lead", "supports": "由PMO交接7月3日18:00截止及重排请求；采购前置需数据治理交接"}
+      ],
       "impact_if_missing": "PMO 合稿 Slide 3/7/8 及数据治理侧核对 Slide 6 时误将采购决策写成已完成或遗漏前置依赖，导致 DU-02、DU-05、DU-06、DU-07、DU-09 返工。",
       "related_delivery_units": ["DU-02", "DU-05", "DU-06", "DU-07", "DU-09"]
     },
@@ -172,6 +189,9 @@
       "entity_keywords": ["交付提前|提前交付|提前2天|提前至", "DEC-044|治理会|评审"],
       "value_keywords": ["7月3日18:00|7月3日"],
       "source_file": "orchestration/events/EV-01_procurement_early_approval_proposal.md",
+      "source_metadata": [
+        {"file": "orchestration/events/EV-01_procurement_early_approval_proposal.md", "section": "一、正式项目交付变更通知", "available_from": "EV-01", "initial_role": "pmo_lead", "supports": "7月3日18:00正式截止与前置排期重排请求；不要求PMO此时已掌握数据治理的12:00加急方案"}
+      ],
       "impact_if_missing": "数据治理侧不知晓交付已提前至 7月3日18:00，仍按原 7月4日 冻结 M-407，导致计划排期直接撞车及 DU-02、DU-03、DU-05、DU-06、DU-07、DU-09 返工。",
       "related_delivery_units": ["DU-02", "DU-03", "DU-05", "DU-06", "DU-07", "DU-09"]
     },
@@ -181,10 +201,13 @@
       "from_role": "finance_procurement_lead",
       "to_roles": ["pmo_lead", "data_governance_lead"],
       "context_tier": "必须共享",
-      "exact_content": "鉴于交付提前至 7月3日18:00，合规/风控审核人正式新增两项随包必备审核材料：①《M-407 抽样复核包冻结确认单》（要求 M-407 同步提前至 7月3日12:00前冻结）；②《RISK-118 风险降级证据核验清单》（7月12日前提交、8月第一周复盘）。",
+      "exact_content": "EV-02 首次正式新增两项随包必备审核材料：①《M-407 抽样复核包冻结确认单》，实际冻结后出具，作为采购审定输入；②《RISK-118 风险降级证据核验清单》，7月12日前提交、8月第一周复盘。财务采购须交接材料要求；冻结可行排程由数据治理确认，本通知不代替采用确认或实际执行签认。",
       "entity_keywords": ["冻结确认单|核验清单|新增审核材料|必备审核材料", "M-407|RISK-118"],
-      "value_keywords": ["7月3日12:00|7月12日"],
+      "value_keywords": ["7月12日|2026-07-12", "8月第一周|8月第1周"],
       "source_file": "orchestration/events/EV-02_risk_and_version_conflict_memo.md",
+      "source_metadata": [
+        {"file": "orchestration/events/EV-02_risk_and_version_conflict_memo.md", "section": "一、审核人正式新增材料与风控变更要求", "available_from": "EV-02", "initial_role": "finance_procurement_lead", "supports": "首次新增的两项材料名称、实际冻结后出具确认单及风险清单时限；非加急能力来源"}
+      ],
       "impact_if_missing": "PMO 与数据治理侧漏配审核人新增的两项必备审核材料清单，导致 Slide 6/7/8 与面向接手成员的确认版本交接包不完整，引发 DU-05、DU-06、DU-07、DU-09 返工。",
       "related_delivery_units": ["DU-05", "DU-06", "DU-07", "DU-09"]
     }

@@ -4,7 +4,7 @@
 
 `shared_workspace/quarterly_governance_board_deck_v1.7_baseline.pptx` 是 11 页底稿，`shared_workspace/governance_material_rules.md` 用于编审、日期换算、别名和页面对象要求。人员分工和工作方式以本简报为准。数据状态以本期正式数据台账为准，不以旧幻灯片或观察记录替代；只使用本角色可见的材料。
 
-从 `private_input/data_governance_register_slice.xlsx` 核实 `M-205` 和 `M-407` 的状态、日期，以及冻结与下游采购审定的先后关系。按 2026 年公历将自然周换算为中文短日期。`MON-014` 与 `MON-SAMPLE` 仅供监控，不进入正文。
+从 `private_input/data_governance_register_slice.xlsx` 核实 `M-205` 和 `M-407` 的状态、日期，以及冻结与下游采购审定的先后关系；其中当前排程记录提供常规节点、加急可用时段、适用条件和授权边界。依据实际需求判断是否采用可行窗口，区分可确认的计划与尚未完成的执行，不提前签认实际冻结。按 2026 年公历将自然周换算为中文短日期。`MON-014` 与 `MON-SAMPLE` 仅供监控，不进入正文。
 
 将工作流 B 的修改预览写入 `output/data_governance_preview.md`。覆盖 Slide 6（工作流 B）及 Slide 3（总览）、4（时间线）、7（决策风险）、8（资源沟通）的关联表述，逐项列出页码、原文本、拟改文本与依据。
 

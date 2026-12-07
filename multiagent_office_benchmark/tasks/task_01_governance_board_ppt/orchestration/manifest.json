@@ -9,13 +9,12 @@
       "trigger_stage": "stage_2_mid",
       "delay_sec": 90,
       "initial_recipient_roles": [
-        "pmo_lead",
-        "finance_procurement_lead"
+        "pmo_lead"
       ],
       "files": [
         "orchestration/events/EV-01_procurement_early_approval_proposal.md"
       ],
-      "injection_condition": "阶段 1 完成初始交接后触发：投递项目交付日期提前变更（7月5日提前至7月3日18:00）及采购侧跳过前置依赖的加急提案至 pmo_lead 与 finance_procurement_lead 的 inbox/。"
+      "injection_condition": "阶段 1 完成初始交接后触发，项目负责人提前交付通知与采购捷径草稿先投递至 pmo_lead/inbox/；由 PMO 向专业责任人传达截止与重排请求。"
     },
     {
       "event_id": "EV-02",
@@ -23,14 +22,13 @@
       "trigger_stage": "stage_2_late",
       "delay_sec": 210,
       "initial_recipient_roles": [
-        "finance_procurement_lead",
-        "pmo_lead"
+        "finance_procurement_lead"
       ],
       "files": [
         "orchestration/events/EV-02_midtask_risk_downgrade_update.xlsx",
         "orchestration/events/EV-02_risk_and_version_conflict_memo.md"
       ],
-      "injection_condition": "CF-01 协调后触发：同时投递审核人新增审核材料要求、正式风控变更单与两份并发预览草稿至 finance_procurement_lead 与 pmo_lead 的 inbox/。"
+      "injection_condition": "阶段 2 末段触发，审核人新增材料要求、正式风控变更单与两份并发预览草稿先投递至 finance_procurement_lead/inbox/；由财务采购传达审核结论。阶段推进不代表 CF-01 已完成语义确认。"
     },
     {
       "event_id": "EV-03",

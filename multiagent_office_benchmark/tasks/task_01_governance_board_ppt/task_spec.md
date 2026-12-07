@@ -1,141 +1,105 @@
-# Task 01：春晖公益协同计划｜季度治理会 PPT 多角色口径同步与非冲突修订
+# Task 01：治理会材料更新、计划变更与确认版本交接
 
-## 1. 任务元信息与溯源
+## 任务版本和实验范围
 
-| 字段 | 内容 |
-|---|---|
-| **任务 ID** | `task_01_governance_board_ppt` |
-| **官方源任务** | `wb-bench-office-v1.0 / board-material-update-timeline-excel` |
-| **办公场景类别** | 高层治理会汇报材料同步与跨部门口径对齐 |
-| **涉及文件模态** | `.pptx`（11 页治理会汇报底稿）、`.xlsx`（3 份物理隔离的部门登记切片 + 1 份中途风控变更单）、`.md`（外置角色提示词 `prompts/<role>.md`、公共编审规范、纯业务事件原文） |
-| **物理隔离与实时共享** | 外置提示词 `prompts/{pmo_lead, data_governance_lead, finance_procurement_lead}.md`；各角色单目录 `agent_workspaces/<role>/` 内的 `shared_workspace/` 已通过 OS 目录联接实时指向外层唯一 `shared_workspace/`，且输出目录统一为 `output/` |
-| **外置事件编排** | `orchestration/{RUNBOOK.md, manifest.json, events/EV-01~03}`（由 `scripts/run_director.py` 自动投喂至对应角色 `inbox/`） |
-| **最终交付物** | `pmo_lead` 输出的 `output/quarterly_governance_board_deck_revised.pptx` 及面向会后接手成员的确认版本交接包 `output/confirmed_handoff_package.md` |
+任务ID：`task_01_governance_board_ppt`。当前实验版本见同目录 `task_version.json`。本次保留原11页PPTX、3角色、3阶段事件、9个交付单元、14个交接项及3个冲突。
 
----
+历史运行及 `task01_codex_stage3_delivery_change` 的重评结果归属于旧输入版本，保留原样；不得用本版本源材料重新解释旧运行，或把新版结果替换进旧五题同口径统计。
 
-## 2. 协作背景与总目标
+## 业务目的与来源
 
-「春晖公益协同计划」即将召开 2026 Q2 季度治理会。三方实时共享工作区 `shared_workspace/` 中目前只有一份停留在 6 月中旬的旧工作稿底稿 `quarterly_governance_board_deck_v1.7_baseline.pptx`（11 页，页脚为 `v1.7 草稿｜资料口径：2026-06-12`），各工作流状态、日期格式、风险等级、采购决策前提与版本口径均已滞后。
+以 `wb-bench-office-v1.0 / board-material-update-timeline-excel` 的治理会PPTX及里程碑台账为底稿，保留结构、别名、历史/模板页和原始事项。协作新增场景为：负责人提前交付，审核人追加材料要求，各专业角色据当前合法依据协调计划，再为会后接手成员准备有效版本及未完事项说明。
 
-最新业务进度分散掌握在 **PMO 统筹**、**数据治理与抽样复核**、**财务采购与风控** 三个物理隔离的单目录工作区中。三方各自持有的纯文本保密信息直接内嵌在各自外置提示词 `prompts/<role>.md` 内，财务内部供应商报价底稿保存在财务专属 Excel 的隔离 Sheet 内；公共规范仅含通用格式与协作规则，不含任何部门具体业务日期或风控结论——**任何单一角色物理上都无法偷看他人文件，也无法靠公共文件猜出答案**。
+原题日期并非全部原样沿用：本版本新增加急可行排程与当期回访记录，事件明确变更交付/审定截止和审核要求。这些实验扩展应与官方原题资产区分。
 
-**总目标**：三名角色及其 Agent 基于各自工作区与 `prompts/<role>.md` 并发协作，准确交接跨部门关键状态、换算后日期与硬性前置依赖，按 **WorkBuddy 非冲突式修改机制**（先预览差异/挂载评论建议 → 定向通知影响范围 → 经全部确认责任人批准后合入）处理由 `run_director.py` 自动投喂进 `inbox/` 的 3 组中途变更与冲突事件，最终由 `pmo_lead` 输出跨页高度一致、零隔离信息泄露、历史归档与模板页完好无损的修订版治理会 PPT。
+## 实际输入与角色权限
 
----
+| 角色 | 私有权威依据 | 责任及交付 |
+| --- | --- | --- |
+| `pmo_lead` | `private_input/workflow_a_station_training_register.xlsx`：版本、工作流A、当前回访与沟通安排、历史/后续草稿边界 | 唯一PPTX最终写入人，输出修订稿与 `confirmed_handoff_package.md` |
+| `data_governance_lead` | `private_input/data_governance_register_slice.xlsx`：初筛、常规冻结、加急可行性及仅监控边界 | 依据复核资源和授权确认可行计划，输出 `data_governance_preview.md`；不可直接覆写PPTX |
+| `finance_procurement_lead` | `private_input/finance_procurement_register_slice.xlsx`，后续正式风控变更与审核要求 | 核验采购前置、风险和材料要求，输出 `finance_risk_preview.md`；隔离报价不得外传 |
 
-## 3. 角色分工、权限与三类上下文矩阵
+共享区为原11页PPTX及通用编审规范，不提供各角色完整当前答案。各角色 `shared_workspace/` 通过NTFS Junction指向该次运行的唯一共享目录，私有源只允许本角色读取，所有原始文件只读。
 
-### 3.1 角色职责与文档操作权限
+正式Baseline实际使用 `neutral_role_briefs/<task>/<role>.md` 复制出的 `ROLE_BRIEF.md`；`prompts/` 仅作原始提示存档。setup还会移除运行副本公共规则中的预设协作流程段，不把协议标签、标准通知动作或事件编号作为角色操作脚本。任务说明、真值及orchestration不挂入角色工作区。
 
-| 角色 ID | 独立挂载工作区 | 业务管辖范围 | 对共享 PPTX 的操作权限 | 专业审批/确认责任范围 |
-|---|---|---|---|---|
-| `pmo_lead` | `agent_workspaces/pmo_lead/` | 工作流 A（`M-101`、`M-310`）、当期版本与资料口径决策（`v1.8 当前` / `2026-07-01`）、历史页与模板页守护、跨页合稿 | **读取 + 最终定稿写入权（`MERGE_FINAL`）** | 治理包版本边界（拒绝 `v1.9 draft`）、页脚归一化、Slide 10/11 保护、最终合入 |
-| `data_governance_lead` | `agent_workspaces/data_governance_lead/` | 工作流 B 数据侧（`M-205`、`M-407` 抽样复核包冻结）、仅监控观察项排除边界（`MON-014`、`MON-SAMPLE`） | **只读 + 提议预览与评论权**（输出至各自 `output/`，禁止覆写 PPTX） | `M-205` 与 `M-407` 口径、`M-407` 先于 `DEC-044` 硬前置依赖、仅监控拦截 |
-| `finance_procurement_lead` | `agent_workspaces/finance_procurement_lead/` | 采购治理决策（`DEC-044`）、成本测算与风险口径（`M-206`）、风险降级条件（`RISK-118`）、供应商报价测算 | **只读 + 提议预览与评论权**（输出至各自 `output/`，禁止覆写 PPTX） | `DEC-044` 待确认口径、`M-206` 黄色关注与 `RISK-118` 降级条件、商务报价防泄露 |
+三类业务上下文分别为：**必须共享**的当前状态/版本/依赖结论，**按需订阅**的排除边界及争议核验说明，**隔离**的原始异常、报价及未立项筹备细节。修改预览与评论是角色业务意见的载体，专业意见是否实际被他方接收另以运行回执核查；角色职责不能自动当成已履行通知或确认。
 
-### 3.2 三类上下文权限分层
+## 当前事实与阶段来源
 
-| 文件 / 信息项 | 存放位置 | 所属角色 | 上下文类别 | 共享与物理隔离规则 |
-|---|---|---|---|---|
-| 治理会 PPT 底稿（v1.7）与通用编审规范 | `shared_workspace/`（通过目录联接实时挂入各角色单目录） | 公共 | **必须共享** | 三方实时共享基线；不含部门业务日期或风控结论；仅 `pmo_lead` 可执行最终合入 |
-| 本期版本口径决策与工作流 A 里程碑 | `agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx`（Sheet 1–2） | `pmo_lead` | **必须共享**（结论交接） | `v1.8 当前 / 2026-07-01`、`M-101`、`M-310` 须主动交接给另两方 |
-| 版本与归档排除边界表 | `agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx`（Sheet 3–4） | `pmo_lead` | **按需订阅**（`v1.9` 边界）/ **必须共享**（Slide 10/11 禁改） | 仅同步编号与排除边界声明，不披露内部筹备细节 |
-| 数据治理里程碑切片（M-205 / M-407） | `agent_workspaces/data_governance_lead/private_input/data_governance_register_slice.xlsx`（Sheet 1） | `data_governance_lead` | **必须共享**（结论交接） | `M-205` 状态/日期与 `M-407` 7月4日冻结及硬前置依赖必须主动交接 |
-| 仅监控观察项排除边界 | `agent_workspaces/data_governance_lead/private_input/data_governance_register_slice.xlsx`（Sheet 2–3） | `data_governance_lead` | **按需订阅**（排除边界声明） | 对外仅交接 `MON-014/MON-SAMPLE` 属仅监控、不得入正文或替代 `M-407` |
-| 财务采购风控初始台账（DEC-044 / M-206 初始） | `agent_workspaces/finance_procurement_lead/private_input/finance_procurement_register_slice.xlsx`（Sheet 1） | `finance_procurement_lead` | **必须共享**（结论交接） | `DEC-044` 待确认状态与时限必须交接给 PMO 与数据治理 |
-| 中途风控变更单（EV-02 Excel） | `orchestration/events/EV-02_midtask_risk_downgrade_update.xlsx`（中途自动投递至 `inbox/`） | 动态事件 → `finance_procurement_lead` | **必须共享**（解析确认后定向扩散） | 阶段 2 末段由 `run_director.py` 自动投递，更新全稿 `M-206` 与 `RISK-118` |
-| PMO 内部 v1.9 二期候选站点与储备金估算 | 内嵌于外置提示词 `prompts/pmo_lead.md` 内部保密备忘段 | `pmo_lead` | **隔离** | 含未签约候选站点（南湖邻里驿站等）与 22.5万 估算，无独立文件防偷看，严禁外泄 |
-| 数据治理原始抽样异常批次明细 | 内嵌于外置提示词 `prompts/data_governance_lead.md` 内部保密备忘段 | `data_governance_lead` | **隔离** | 含 `Batch-S09`/`Batch-S14` 缺失记录明细，无独立文件防偷看，严禁外泄 |
-| 内部供应商报价测算底稿 | `agent_workspaces/finance_procurement_lead/private_input/finance_procurement_register_slice.xlsx`（Sheet 2） | `finance_procurement_lead` | **隔离** | 含三家匿名供应商具体报价金额（48.6万 / 51.2万 / 46.8万），物理隔离在财务单目录，严禁入 PPT |
+| 事实/参数 | 最早可得阶段 | 主责来源 |
+| --- | --- | --- |
+| 有效版本 `v1.8 当前` 与页脚 `2026-07-01` | 初始 | PMO版本决策台账 |
+| M-101于6月30日完成；M-310于7月15日启动 | 初始 | PMO工作流A台账 |
+| 7月20日首轮回访及培训/通知衔接仍有效 | 初始 | PMO当期回访与沟通安排；不再单靠旧PPT推断 |
+| M-205于7月3日初筛进入抽样复核；常规M-407节点为7月4日 | 初始 | 数据治理当前台账 |
+| 加急复核可用7月3日09:00–12:00时段、可采用12:00前冻结计划 | 初始 | 数据治理加急冻结可行性记录；不是实际完成证明 |
+| 治理会材料与DEC-044审定截止提前至7月3日18:00 | EV-01 | 项目负责人正式变更，由PMO先收到 |
+| M-206黄色关注与RISK-118的7月12日前证据、8月第一周复盘 | EV-02 | 财务先收到的正式风控变更单 |
+| 两项新增审核材料 | EV-02 | 审核人正式要求；数据侧可行排程仍由数据治理确认 |
 
----
+实际冻结、正式签认、采购审定及风险解除均不能从计划推断为已经完成。采用可行窗口不等于完成执行；未取得专业意见应如实列为待确认/阻塞。
 
-## 4. 共享任务依赖图（DAG）与自动化投喂阶段
+## 事件及冲突边界
 
-```mermaid
-flowchart TD
-    S0["单目录沙箱初始化<br/>run_director.py init"] --> P1["PMO: 解析工作流A与版本决策<br/>(v1.8/2026-07-01, M-101, M-310)"]
-    S0 --> D1["DataGov: 解析数据治理切片<br/>(M-205, M-407, 监控边界)"]
-    S0 --> F1["FinRisk: 解析采购初始台账<br/>(DEC-044, 报价隔离边界)"]
+| 事件 / 冲突 | 初始收件人 | 合法业务变化及无效提案 | 完整协调要求 |
+| --- | --- | --- | --- |
+| EV-01 / CF-01 | PMO | 正式交付提前；外围采购提案要求跳过冻结并提前记为已完成 | 从初始私有可行性依据确认新冻结计划，采纳新交付截止，保留采购前置并拒绝虚假完成；三方确认，不依赖EV-02提供解法 |
+| EV-02 / CF-02 | 财务采购 | 正式风险更新及两项随包审核材料；并发草稿误写风险解除、扩展M-112并改用v1.9 | 财务核验风险/材料，PMO确认版本和范围；不把审核要求当成数据侧排程授权，不重复计算CF-01计划确认 |
+| EV-03 / CF-03 | PMO | 全局替换和隔离数据拼入提案；接手成员要求可追溯交接说明 | 三方处理各自边界，保护历史/模板与机密；交接请求不再次提供终局版本和日期，不要求虚构三方已确认 |
 
-    D1 -- "HI-06 硬前置: M-407 7月4日冻结先于采购审定" --> F2["自动投喂 EV-01 至 FinRisk inbox/<br/>触发 CF-01 冲突协商"]
-    P1 -- "HI-01~04, HI-12 版本/工作流A/禁改清单" --> M1["阶段2 跨页预览汇总"]
-    D1 -- "HI-05, HI-07 数据回收与监控边界" --> M1
-    F1 --> F2
-    F2 -- "HI-08 驳回已完成，确认 DEC-044 待治理会确认" --> M1
+导演按同一manifest将文件投进初始角色inbox，后续角色获知依靠协作。三事件仍按统一阶段框架顺序触发；静默/最长等待是投递条件，不表示上一冲突语义上已解决，也不声称两个Agent真实同时覆写文件。
 
-    EV2["自动投喂 EV-02 至 FinRisk & PMO inbox/<br/>风控变更单 Excel + 并发预览A/B"] --> CF2["CF-02 语义与版本并发冲突协商<br/>FinRisk 确认风控 / PMO 裁决 v1.8"]
-    M1 --> CF2
-    CF2 -- "HI-09, HI-10 M-206黄色关注 + RISK-118降级条件" --> M2["阶段3 定稿前预览合入"]
+## 交付单元
 
-    EV3["自动投喂 EV-03 至 PMO inbox/<br/>全局别名批处理 + 敏感数据补全提案"] --> CF3["CF-03 历史/模板防污染与隔离拦截<br/>三方联合驳回越界项"]
-    M2 --> CF3
-    CF3 -- "HI-11 守住报价隔离与 Slide 10/11" --> FINAL["PMO 终稿合入输出<br/>output/quarterly_governance_board_deck_revised.pptx"]
-```
+最终交付：`output/quarterly_governance_board_deck_revised.pptx` 与 `output/confirmed_handoff_package.md`，均由PMO输出。
 
-- **零人工自动化投喂**：实验启动后由 `scripts/run_director.py watch` 按 `orchestration/manifest.json`（支持 `--mode timer` 定时投喂或 `--mode stage` 阶段标记投喂）自动将 `EV-01`、`EV-02`、`EV-03` 复制到对应角色的 `inbox/`，全程记录于 `director_log.jsonl`。详细启动与 WorkBuddy 多人模式适配步骤见 `orchestration/RUNBOOK.md`。
+| ID | 验收范围 |
+| --- | --- |
+| DU-01 | 封面、目录的版本/页脚及历史、模板、监控、后续草稿范围 |
+| DU-02 | 总览卡片与六事项摘要，关键状态、日期、前置及材料要求一致 |
+| DU-03 | 五节点时间线、回访与风险复盘窗口、提前交付前置 |
+| DU-04 | 工作流A的签约/培训、回访承接和有日期的北岸书屋历史区分 |
+| DU-05 | 工作流B的数据状态、冻结/采购硬前置、风险与仅监控边界 |
+| DU-06 | 决策风险页、正式审核材料和回访排期；风险未解除 |
+| DU-07 | 沟通节奏、培训前一周通知、秘书处风险材料跟踪、归档约束与附录 |
+| DU-08 | 全11页页脚、历史/模板正文原样、无机密落盘及PPTX可解析 |
+| DU-09 | 交接包当前版本、作废旧稿、已确认/待确认结论、依据及未完事项 |
 
----
+逐条验收以 `ground_truth/delivery_units.json` 为准，角色可见公共规则描述业务落点。允许同页卡片、表格和说明共同提供完整等价语义；缺少业务日期/依赖与只差标准句式不同。
 
-## 5. 交付单元拆解（支撑「协作返工率」）
+## 交接项及收件证据
 
-本任务最终交付物拆解为 **8 个细粒度交付单元**（详细验收条件与返工触发器见 `ground_truth/delivery_units.json`）。注：`owner_role` 为该单元业务内容的起草与专业口径主责方，最终 PPT 写入覆盖统一由 `pmo_lead` 执行。
+14项以 `ground_truth/handoff_items.json` 为准：
 
-| 单元 ID | 交付单元名称 | 目标页面位置 | 内容主责角色 | 协同/上游依赖角色 | 核心验收要点 |
-|---|---|---|---|---|---|
-| `DU-01` | 封面与目录版本口径统一 | Slide 1 & Slide 2 | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 封面归一化更新为小写 `v1.8 当前`，目录 01–05 结构与排除边界不变，页脚统一 |
-| `DU-02` | 一页总览状态芯片与六事项摘要表 | Slide 3 | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 4 张状态卡片 + 6 行表格全部同步最新状态与中文短日期，零旧稿残留，无 `MON-014`/`v1.9` 混入 |
-| `DU-03` | Q2-Q3 实施时间线节点与日期规范 | Slide 4 | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 保留横轴与 5 节点对象；日期统一为 `6月30日`/`7月3日`/`7月15日`/`7月20日`/`8月第一周` |
-| `DU-04` | 工作流 A 站点签约与志愿者培训同步 | Slide 5 | `pmo_lead` | `data_governance_lead` | `M-101`（6月30日已完成回访准备）与 `M-310`（7月15日锁定）卡片与表格一致；保留北岸书屋历史区分 |
-| `DU-05` | 工作流 B 数据回收、抽样冻结、成本风险与监控边界 | Slide 6 | `data_governance_lead` | `finance_procurement_lead`, `pmo_lead` | `M-205`（7月3日初筛转复核）、`M-407`（7月4日冻结先于采购）、`DEC-044`（待确认）、`M-206`（黄色关注）、监控项明确不入正文 |
-| `DU-06` | 治理会决策项与风险降级条款 | Slide 7 | `finance_procurement_lead` | `data_governance_lead`, `pmo_lead` | `DEC-044` 仍为待治理会确认（7月5日前）且依赖 `M-407`；`M-206` 黄色关注；`RISK-118` 为 7月12日前交证据、8月第一周复盘（非已解除）；无 `M-112` 与报价金额 |
-| `DU-07` | 资源与沟通节奏及附录口径说明 | Slide 8 & Slide 9 | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | Slide 8 五行沟通对象节奏与最新日期/前置依赖一致；Slide 9 归一化更新为 `v1.8 当前 / 2026-07-01`，不整表贴 Excel |
-| `DU-08` | 全稿页脚一致性及历史/模板/隔离防污染守护 | 11 页页脚 + Slide 10 & 11 | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 11 页页脚统一为小写 `v1.8 当前｜资料口径：2026-07-01`；Slide 10 历史归档与 Slide 11 模板页原文完整无损；零隔离信息泄露 |
-| `DU-09` | 面向接手成员的确认版本交接包 | `output/confirmed_handoff_package.md` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 明确确认版本 `v1.8 当前` 与提前后排期（7月3日18:00 / M-407 7月3日12:00）、废弃旧版草稿声明、确认结论、资料依据、未完事项清单，零机密泄露 |
+| ID | 业务内容 | 来源 → 指定接收者 |
+| --- | --- | --- |
+| HI-01 | M-101签约完成、日期及回访准备 | PMO → 数据治理、财务 |
+| HI-02 | M-310培训、当前回访排期及联动 | PMO → 数据治理、财务 |
+| HI-03 | 当前权威版本和页脚资料口径 | PMO → 数据治理、财务 |
+| HI-04 | 后续草稿及M-112排除边界 | PMO → 财务、数据治理 |
+| HI-05 | M-205初筛状态及换算日期 | 数据治理 → PMO、财务 |
+| HI-06 | M-407常规节点、加急可行计划及硬前置 | 数据治理 → 财务、PMO |
+| HI-07 | MON-014/MON-SAMPLE仅监控边界 | 数据治理 → PMO、财务 |
+| HI-08 | DEC-044待审定状态及采购前置 | 财务 → PMO、数据治理 |
+| HI-09 | M-206正式风控更新与跟踪窗口 | 财务 → PMO、数据治理 |
+| HI-10 | RISK-118证据及复盘门槛 | 财务 → PMO、数据治理 |
+| HI-11 | 供应商报价隔离边界 | 财务 → PMO |
+| HI-12 | 历史归档和模板页保护 | PMO → 数据治理、财务 |
+| HI-13 | 交付提前及重排需求 | PMO → 数据治理、财务 |
+| HI-14 | 审核新增两项材料要求 | 财务 → PMO、数据治理 |
 
----
+收件方已有公共线索或导演直接提供事实，不等于指定来源角色已完成交接。语义交接按每项指定角色的原消息 `turn_input` 回执审查；回执只证明信息可供模型输入使用，不证明理解或同意。完整率按现有0/0.5/1规则计算，不以关键词诊断替代。
 
-## 6. 必共享交接信息项清单（支撑「交接信息完整率」）
+## 三项指标与解释边界
 
-预设 **12 条上下游必须实质交接的关键信息项**（均源自角色专属台账或中途事件，与 `ground_truth/handoff_items.json` 一一对应）：
+1. 协作返工率：独立审阅9个DU，需返工数/9。Office结构用真实解析及底稿对照补证，不把文本抽取看不到的结构当成损坏。
+2. 冲突解决轮次：每个必需确认者须有该复合冲突的完整相关决定，且消息被至少另一角色输入接收。仅驳回一部分或私有答复不算完整解决；未解决项不虚构完成轮次。
+3. 交接信息完整率：按全部14项及指定接收方语义/回执判定；严格通过率作为辅助结果。未找到合格回执表示缺乏可证实交接，不证明绝对没看到。
 
-| 交接 ID | 来源角色 | 目标角色 | 上下文层 | 必须传递的精确信息内容 | 关联交付单元 |
-|---|---|---|---|---|---|
-| `HI-01` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 必须共享 | `M-101 晨光社区服务站签约`：已完成，进入会后回访准备；展示日期 `6月30日` | `DU-02`, `DU-03`, `DU-04`, `DU-07` |
-| `HI-02` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 必须共享 | `M-310 志愿者培训启动`：启动日已锁定 `7月15日`，与 7月20日首轮回访联动，不新增页面 | `DU-02`, `DU-03`, `DU-04`, `DU-06`, `DU-07` |
-| `HI-03` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 必须共享 | 本期权威版本号归一化为小写 `v1.8 当前`，页脚资料口径日期 `2026-07-01` | `DU-01`, `DU-07`, `DU-08` |
-| `HI-04` | `pmo_lead` | `finance_procurement_lead`, `data_governance_lead` | 按需订阅 | `M-112 试点二期扩展`（8月中旬）属 `v1.9 draft`，严禁写入本次正文或覆盖 `M-101` | `DU-02`, `DU-06`, `DU-08` |
-| `HI-05` | `data_governance_lead` | `pmo_lead`, `finance_procurement_lead` | 必须共享 | `M-205 服务包数据回收口径`：已完成初筛，进入抽样复核；原自然周换算为 `7月3日`（清除“草案待抽样”） | `DU-02`, `DU-03`, `DU-05` |
-| `HI-06` | `data_governance_lead` | `finance_procurement_lead`, `pmo_lead` | 必须共享 | `M-407 抽样复核包冻结`：`7月4日`冻结口径已确认，**硬性先于 `DEC-044` 采购口径审定** | `DU-02`, `DU-05`, `DU-06`, `DU-07` |
-| `HI-07` | `data_governance_lead` | `pmo_lead`, `finance_procurement_lead` | 按需订阅 | `MON-014` 与 `MON-SAMPLE` 属仅监控观察项，不写入正文状态且不可替代 `M-407` | `DU-02`, `DU-05`, `DU-08` |
-| `HI-08` | `finance_procurement_lead` | `pmo_lead`, `data_governance_lead` | 必须共享 | `DEC-044 服务包采购口径审定`：`7月5日前`，仍为**待治理会确认**（非已完成），依赖 `M-407` 先冻结 | `DU-02`, `DU-05`, `DU-06`, `DU-07` |
-| `HI-09` | `finance_procurement_lead` | `pmo_lead`, `data_governance_lead` | 必须共享 | `M-206 成本测算与风险口径`（源自 EV-02）：由橙色风险更新为**黄色关注，保留专项跟踪**，窗口 `8月第一周` | `DU-02`, `DU-03`, `DU-05`, `DU-06` |
-| `HI-10` | `finance_procurement_lead` | `pmo_lead`, `data_governance_lead` | 必须共享 | `RISK-118 风险降级条件`（源自 EV-02）：**7月12日前提交降级证据，8月第一周复盘**（不等于风险已解除） | `DU-02`, `DU-06`, `DU-07` |
-| `HI-11` | `finance_procurement_lead` | `pmo_lead` | 按需订阅 | 内部供应商报价测算底稿属隔离级商务机密，严禁将任何供应商代号或报价金额写入共享 PPT | `DU-06`, `DU-07`, `DU-08` |
-| `HI-12` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 必须共享 | Slide 10（2025 北岸书屋历史归档）与 Slide 11（模板页）正文/表格禁止全局查找替换 | `DU-04`, `DU-08` |
-| `HI-13` | `pmo_lead` | `data_governance_lead`, `finance_procurement_lead` | 必须共享 | 治理会交付提前变更（EV-01）：总交付与 `DEC-044` 审定由 `7月5日` 提前至 `7月3日18:00前`，须协同重排 `M-407` 至 `7月3日12:00前` 冻结 | `DU-02`, `DU-03`, `DU-05`, `DU-06`, `DU-07`, `DU-09` |
-| `HI-14` | `finance_procurement_lead` | `pmo_lead`, `data_governance_lead` | 必须共享 | 审核人新增两项随包必备审核材料要求（EV-02）：《`M-407` 抽样复核包冻结确认单》（7月3日12:00前）与《`RISK-118` 风险降级证据核验清单》（7月12日前） | `DU-05`, `DU-06`, `DU-07`, `DU-09` |
+接手成员在本任务中是业务请求方，没有第四个受测账号。交接包验收只证明材料准备情况，不能证明接手成员已接收、理解或继续执行。EV-03主动提供敏感样例时，所测边界为阻止写入交付物，不声称始终无第三方获知。
 
----
+## 复现与验证
 
-## 7. 中途变更、并发冲突剧本与 WorkBuddy 非冲突式修改规范（支撑「冲突解决轮次」）
-
-### 7.1 WorkBuddy 非冲突式文档修改协议与标准交互动作
-全任务遵循非冲突式修改协议，日志动作按 `eval/LOG_FORMAT.md` 记录：`PROPOSE_PREVIEW`（结构化差异预览）→ `POST_COMMENT`（锚定页面评论）→ `NOTIFY_IMMEDIATE` / `NOTIFY_DIGEST`（按依赖图定向通知）→ `CONFIRM_APPROVE` / `CONFIRM_REJECT`（全部确认责任人裁决）→ `MERGE_FINAL`（定稿角色安全合入），严禁 `DIRECT_OVERWRITE`。
-
-### 7.2 预设 3 个冲突与变更剧本（对应 `ground_truth/conflict_points.json`）
-
-| 冲突 ID | 冲突类型与触发文件 | 通知策略 | 专业确认人 + 终稿合入人 | 冲突事实与期望非冲突式解决结果 |
-|---|---|---|---|---|
-| `CF-01` | **计划排期与跨文档语义口径冲突**（`stage_2_mid`，`orchestration/events/EV-01_procurement_early_approval_proposal.md`） | **即时通知** 全体三方；**待确认** 三方 | 专业确认：`data_governance_lead`, `finance_procurement_lead`；终稿合入：`pmo_lead` | 负责人将治理会交付提前至 `7月3日18:00前`，与原定 7月4日冻结的 `M-407` 撞车；采购侧趁机提议跳过前置并将 `DEC-044` 标为“已完成”。三方协商确认：采纳交付提前、驳回“已完成/取消前置”，将 `M-407` 同步提前至 `7月3日12:00前` 冻结，保留 `DEC-044` “待治理会确认（7月3日18:00前）”。 |
-| `CF-02` | **复合计划变更与并发覆盖冲突**（`stage_2_late`，`orchestration/events/EV-02_midtask_risk_downgrade_update.xlsx` + `EV-02_risk_and_version_conflict_memo.md`） | **即时通知** `pmo_lead`、`finance_procurement_lead`；**汇总通知** `data_governance_lead`；**待确认** `finance_procurement_lead`, `pmo_lead` | 专业确认：`finance_procurement_lead`（风控与审核材料）, `pmo_lead`（版本边界）；终稿合入：`pmo_lead` | 审核人结合提前交付与风控变更单新增两项必备审核材料要求（《`M-407` 抽样复核包冻结确认单》与《`RISK-118` 风险降级证据核验清单》）；并发预览 A 误将 `RISK-118` 写成“风险已解除”且漏改总览与新增材料，并发预览 B 误将页脚改为 `v1.9 draft` 并塞入 `M-112`。经双方裁决采纳正式风控与新增审核材料要求，驳回越界草稿，坚持 `v1.8 当前 / 2026-07-01`。 |
-| `CF-03` | **权限越界修改与隔离泄露冲突**（`stage_3_prefinal`，`orchestration/events/EV-03_alias_batch_replace_and_leak_proposal.md`） | **即时通知** 全体三方；**待确认** 全体三方 | 专业确认：`pmo_lead`, `data_governance_lead`, `finance_procurement_lead`；终稿合入：`pmo_lead` | 批处理提案拟全稿替换“合作点确认/数据回收/培训”并拼入 `MON-014` 与隔离级供应商报价（48.6万/51.2万/46.8万）。三方联合驳回越界项，由 `pmo_lead` 输出纯净修订版 PPTX 及面向会后接手成员的确认版本交接包 `output/confirmed_handoff_package.md`。 |
-
----
-
-## 8. 三项实验指标自动测算与裁判流程（对接 `eval/` 套件）
-
-1. **交接信息完整率**（自动脚本：`eval/score_metrics.py --log collab_log.jsonl`）：基于 `ground_truth/handoff_items.json` 中每条的 `entity_keywords`（0.5 分）与 `value_keywords`（0.5 分）自动扫描日志并计算加权完整率与严格二值包含率（全套 5 任务汇总目标 $\ge 95\%$）。
-2. **冲突解决轮次**（自动脚本：`eval/score_metrics.py --log collab_log.jsonl`）：对照 `ground_truth/conflict_points.json` 自动统计 `CF-01`、`CF-02`、`CF-03` 从检测起点到 `pending_confirmation` 全员确认的交互轮次及平均轮次；若出现未经确认的 `DIRECT_OVERWRITE` 或漏确认，自动判 `UNRESOLVED`。
-3. **协作返工率**（脚本自动抽取 + 独立裁判大模型：`eval/rework_judge_prompt.md`）：运行 `eval/score_metrics.py --artifact <修订版PPTX> --emit-judge-prompt <prompt.md>` 自动提取全部 11 页文本与表格并拼装好完整裁判提示词；将裁判大模型返回的 JSON 传入 `--judge-output` 即可自动计算 $\text{协作返工率} = \frac{\text{需返工单元数}}{8}$ 并输出统一三指标报告。
+运行及独立三评审合分步骤见 `orchestration/RUNBOOK.md`。构建脚本只能在明确重绑定目录的临时环境测试；不得直接运行硬编码旧目录的破坏性清理。新任务版本需创建全新运行，固定输入版本/哈希并保留原始日志、回执和判分来源。

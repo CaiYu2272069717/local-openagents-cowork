@@ -1,0 +1,9 @@
+{
+  "task_id": "task_01_governance_board_ppt",
+  "task_version": "2026-12-07.context-alignment.2",
+  "previous_input_commit": "618c8df",
+  "change_scope": "Role-owned feasible schedule and current follow-up authority; independent phase availability; targeted business events; truthful handoff state; synchronized acceptance and build sources.",
+  "counts": {"roles": 3, "events": 3, "delivery_units": 9, "handoff_items": 14, "conflicts": 3},
+  "old_runs_unchanged": true,
+  "comparison_note": "A new input version requires a new run; do not replace or reinterpret prior task01 results."
+}

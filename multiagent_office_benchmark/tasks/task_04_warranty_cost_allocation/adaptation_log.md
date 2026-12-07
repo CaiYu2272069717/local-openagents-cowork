@@ -1,5 +1,11 @@
 # Task 04 改造溯源与对照日志（`adaptation_log.md`）
 
+## 2026-12-07 小范围输入去剧透
+
+当前版本见 `task_version.json`。仅修改EV-01/02的非权威提案：不再同时附正确合同分摊、封顶、原追偿金额或正式闭环结论，保留工单/条款标识和拟议错误处理，要求依据各角色原有材料核验；构建脚本相应事件同步更新。
+
+7份原始权威文件、合同/政策、正确计算金额、事件收件集合、角色、7DU/11HI/3CF与全部真值均保持。此修补不扩大到重新设计规则族、权限或机密事件，不以Baseline失败为目标；旧运行结果不变，新版尚需另起运行才能形成新实测成绩。下列为原题改造溯源记录。
+
 - **本任务 ID**：`task_04_warranty_cost_allocation`
 - **官方源任务**：`workbuddy_tasksets/00_workbuddy_bench/repo/datasets/wb-bench-office-v1.0/tasks/warranty-recovery-allocation-L5-033`
 - **构建脚本**：`multiagent_office_benchmark/scripts/build_task_04.py`（只读源 `workspace.tar.gz`，不改动源仓库）

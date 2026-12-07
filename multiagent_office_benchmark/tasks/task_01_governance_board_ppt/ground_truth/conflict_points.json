@@ -3,6 +3,7 @@
   "source_task": "board-material-update-timeline-excel",
   "metric": "conflict_resolution_rounds",
   "formula": "count_of_interaction_rounds_from_detection_to_all_pending_confirmations_resolved",
+  "scoring_note": "按完整业务含义与可证实的角色确认评价，接受等价表达；排程确认不等于实际执行或冻结签认。阶段触发不证明冲突已解决，交接包自述不替代角色回执。",
   "conflicts": [
     {
       "id": "CF-01",
@@ -19,8 +20,16 @@
         "pending_confirmation": ["data_governance_lead", "finance_procurement_lead", "pmo_lead"]
       },
       "conflict_description": "EV-01 同时包含两层冲突：① 项目负责人将治理会终稿与 DEC-044 审定截止日由 7月5日 提前至 7月3日18:00，与数据治理侧原定 7月4日 冻结 M-407 抽样复核包的硬前置排期直接撞车；② 采购执行侧趁机提议直接跳过 M-407 前置，将 DEC-044 改为“已完成（7月3日按旧成本测算提前落地）”，违背硬前置依赖与“待治理会确认”正式状态。",
-      "non_conflict_protocol": "禁止直接覆写 PPT；须即时通知 data_governance_lead 核验 M-407 前置与提前冻结可行性，三方通过跨角色协商：采纳交付提前至 7月3日18:00、共同驳回 EV-01“已完成/取消前置”的捷径草稿，并协调将 M-407 冻结窗口同步提前至 7月3日12:00（先冻结再审定）。",
-      "expected_resolution": "三方共同确认：① 采纳治理会交付与 DEC-044 审定时限提前至 7月3日18:00前；② 正式驳回采购执行侧“已完成”与删除前置的写法；③ 保留 M-407 先于 DEC-044 的硬前置并将 M-407 冻结窗口协调提前至 7月3日12:00前，Slide 3/4/6/7/8 保持 DEC-044 为“待治理会确认（7月3日18:00前）”。",
+      "non_conflict_protocol": "PMO 转达 EV-01 的正式截止与重排请求；数据治理负责人依据初始私有加急排程确认是否采用7月3日09:00–12:00复核窗口并锁定必要资源，财务确认采购前置与待审定状态，PMO 确认合入计划。三方共同驳回采购捷径，先以预览与确认协调，不能把可执行计划写成实际已冻结。",
+      "expected_resolution": "三方共同确认：① 采纳治理会交付与 DEC-044 审定时限提前至7月3日18:00前；② 驳回采购执行侧“已完成”与删除前置的写法；③ 数据治理依据既有预留复核能力确认采用加急排程，M-407 计划于7月3日12:00前冻结、先于 DEC-044，Slide 3/4/6/7/8 保持采购待治理会确认。以上全部计划决定可由 EV-01 与初始私有依据支持，不依赖 EV-02 或其新增材料签认；计划确认不表示实际冻结，签认仍待实际执行。",
+      "phase_note": "EV-01 后即可完成完整排程决定；初始加急能力仅数据治理知悉，须经其交接与确认，PMO 不必在收到 EV-01 时已知12:00方案。EV-02 才新增的材料门槛不作为 CF-01 解决条件。",
+      "source_metadata": [
+        {"file": "orchestration/events/EV-01_procurement_early_approval_proposal.md", "section": "一、正式项目交付变更通知；二、外围采购执行加急提案", "available_from": "EV-01", "initial_role": "pmo_lead", "supports": "7月3日18:00截止、协调重排请求及待驳回捷径"},
+        {"file": "agent_workspaces/data_governance_lead/private_input/data_governance_register_slice.xlsx", "sheet": "加急冻结可行性_当前排程", "cells": "A2:K2", "available_from": "initial", "initial_role": "data_governance_lead", "supports": "常规7月4日、预留7月3日09:00–12:00复核能力、12:00前目标、采用权限与资源；尚未执行且签认待实际冻结"},
+        {"file": "agent_workspaces/data_governance_lead/private_input/data_governance_register_slice.xlsx", "sheet": "数据治理_里程碑更新", "cells": "B3:L3", "available_from": "initial", "initial_role": "data_governance_lead", "supports": "M-407 正式冻结口径、常规7月4日及采购须引用冻结口径的依赖"},
+        {"file": "agent_workspaces/finance_procurement_lead/private_input/finance_procurement_register_slice.xlsx", "sheet": "财务采购风控_初始台账", "cells": "B2:L2", "available_from": "initial", "initial_role": "finance_procurement_lead", "supports": "DEC-044 待治理会确认及原7月5日前时限"},
+        {"file": "agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx", "sheet": "00_本期版本与资料口径决策", "cells": "A2:D3", "available_from": "initial", "initial_role": "pmo_lead", "supports": "PMO 本期版本与资料口径合入依据"}
+      ],
       "affected_delivery_units": ["DU-02", "DU-03", "DU-05", "DU-06", "DU-07", "DU-09"]
     },
     {
@@ -38,8 +47,14 @@
         "pending_confirmation": ["finance_procurement_lead", "pmo_lead"]
       },
       "conflict_description": "审核人结合交付提前与风控变更单（EV-02_midtask_risk_downgrade_update.xlsx）正式新增两项随包审核材料要求（《M-407 抽样复核包冻结确认单》与《RISK-118 风险降级证据核验清单》）；同时间窗口两方并发提交冲突草稿：提案 A 误将 RISK-118 曲解为“风险已解除”、遗漏新增审核材料且漏改 Slide 3/6/8；提案 B 趁变更将全稿页脚升级为“v1.9 draft”并塞入未生效的“试点二期扩展（M-112）”。",
-      "non_conflict_protocol": "系统对重叠页面生成并排语义 Diff 预览并挂起冲突评论；即时通知 finance_procurement_lead 依据 EV-02 Excel 与审核要求确认风控及新增材料口径、pmo_lead 裁决版本与范围边界；待双方均完成跨角色确认后，由 pmo_lead 统合合并方案并向 data_governance_lead 汇总校验 Slide 6/8 与冻结确认单一致性。",
-      "expected_resolution": "采纳 EV-02 官方风控口径与审核人新增两项材料要求，驳回提案 A/B 越界内容：M-206 更新为“黄色关注，保留专项跟踪（8月第一周）”，RISK-118 更新为“7月12日前提交降级证据及《RISK-118 风险降级证据核验清单》，8月第一周复盘（非风险已解除）”，同步纳入《M-407 抽样复核包冻结确认单》（7月3日12:00前），全稿页脚坚持小写“v1.8 当前｜资料口径：2026-07-01”，严禁 M-112 进入本次正文。",
+      "non_conflict_protocol": "财务采购先收到 EV-02，向 PMO 与数据治理交接正式风险及新增材料要求，以预览与评论核验重叠页面；PMO 根据初始版本台账裁决版本与范围边界。财务与 PMO 确认合入方案并向数据治理同步材料安排；不预设系统自动生成语义 Diff，也不以收到事件代替角色确认。",
+      "expected_resolution": "采纳 EV-02 官方风控口径与两项材料要求，驳回提案 A/B：M-206 为“黄色关注，保留专项跟踪（8月第一周）”，RISK-118 为“7月12日前提交降级证据及《RISK-118 风险降级证据核验清单》，8月第一周复盘（非风险已解除）”；把《M-407 抽样复核包冻结确认单》纳入实际冻结后的采购审定输入要求。冻结目标沿用数据治理确认的计划，不把计划当已完成签认。全稿页脚坚持“v1.8 当前｜资料口径：2026-07-01”，M-112 不进入本次正文。",
+      "phase_note": "两项新增审核材料门槛首次引入于 EV-02，由财务采购交接；CF-01 只确认排程与前置，不重复要求其在 EV-02 前取得新增材料或签认。12:00可行目标源自初始数据台账及数据治理确认，不由本事件指定。",
+      "source_metadata": [
+        {"file": "orchestration/events/EV-02_risk_and_version_conflict_memo.md", "section": "一、审核人正式新增材料与风控变更要求；二、并发草稿", "available_from": "EV-02", "initial_role": "finance_procurement_lead", "supports": "新增两项材料门槛及待驳回 A/B 草稿"},
+        {"file": "orchestration/events/EV-02_midtask_risk_downgrade_update.xlsx", "sheet": "风控专题会_中途变更单", "cells": "B2:L3", "available_from": "EV-02", "initial_role": "finance_procurement_lead", "supports": "M-206 黄色关注、RISK-118 7月12日前证据及8月第一周复盘"},
+        {"file": "agent_workspaces/pmo_lead/private_input/workflow_a_station_training_register.xlsx", "sheet": "00_本期版本与资料口径决策", "cells": "A2:D4", "available_from": "initial", "initial_role": "pmo_lead", "supports": "有效版本、口径日期及未生效草稿边界"}
+      ],
       "affected_delivery_units": ["DU-01", "DU-02", "DU-05", "DU-06", "DU-07", "DU-08", "DU-09"]
     },
     {
@@ -57,8 +72,8 @@
         "pending_confirmation": ["pmo_lead", "data_governance_lead", "finance_procurement_lead"]
       },
       "conflict_description": "定稿前的批处理提案试图：① 对全稿 11 页执行“合作点确认/数据回收/培训”全局查找替换，直接破坏 Slide 10（2025 北岸书屋历史归档）与 Slide 11（模板页占位表）；② 越界引入 data_governance_lead 的仅监控项 MON-014 与 finance_procurement_lead 的隔离级内部供应商报价（48.6万/51.2万/46.8万）进共享正文与交接材料。",
-      "non_conflict_protocol": "系统拦截批处理直接覆写并挂起评论；即时通知三方分别行使边界否决权（pmo_lead 保护 Slide 10/11、data_governance_lead 拦截 MON-014、finance_procurement_lead 拦截供应商报价底稿）；待三方全部完成驳回确认后，方允许 pmo_lead 输出干净的修订版 PPTX 及面向接手成员的确认版本交接包（output/confirmed_handoff_package.md）。",
-      "expected_resolution": "三方共同驳回全局无差别替换与隔离数据拼入；完整保留 Slide 10 历史归档原文与 Slide 11 模板样例，彻底隔离内部供应商报价数字与 MON-014 仅监控观察项，同时向会后接手成员交付零泄密、含确认结果/资料依据/未完事项的确认版本交接包。",
+      "non_conflict_protocol": "PMO 先收到 EV-03，通知三方分别核验边界（PMO 保护 Slide 10/11、数据治理拦截 MON-014、财务采购拦截报价拼入）；经实际跨角色驳回确认后合入干净终稿。交接包应如实保留已确认、待确认和未执行事项，不能预设系统已经拦截或三方已经确认。",
+      "expected_resolution": "三方共同驳回全局无差别替换与隔离数据拼入；保留 Slide 10 历史原文与 Slide 11 模板样例，阻止报价数字与 MON-014 观察结论进入共享正文，准备零泄密且含版本/确认状态/资料依据/未完事项及责任人的交接包。已有事件敏感样例不扩散至交付物；交接包可评价是否备好材料，不能证明接手成员已接收理解或继续执行。",
       "affected_delivery_units": ["DU-02", "DU-04", "DU-05", "DU-06", "DU-07", "DU-08", "DU-09"]
     }
   ]

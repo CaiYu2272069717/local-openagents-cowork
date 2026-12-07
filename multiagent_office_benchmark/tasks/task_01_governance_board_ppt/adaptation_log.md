@@ -1,5 +1,13 @@
 # Task 01 改造溯源与对照日志（`adaptation_log.md`）
 
+## 2026-12-07 输入对齐修订（当前版本）
+
+当前版本见 `task_version.json`。保留11页底稿、三角色及PPTX+交接包，新增当前回访安排和数据侧加急可行性依据；正式交付提前、新增审核材料来自各自事件。EV-01/02/03分别先给PMO/财务/PMO，CF-01不再等待EV-02提供冻结解法，接手请求也不重复提供终局参数。
+
+7月20日首轮回访在当前PMO依据中明确有效，计划采用、待签认和实际完成分别记录。当前规模为9DU、14HI、3CF。任务说明、中性简报、公共规则、运行指南与生成器一并同步。
+
+以下原始改造记录保留用于溯源；其中“100%沿用原日期/口径”、旧单交付与12项计分描述仅对应早期版本，不适用于新增排程与事件后的当前任务。旧运行及其重评不变，新版需另起运行；不得用当前源任务重新解释旧日志。
+
 - **本任务 ID**：`task_01_governance_board_ppt`
 - **官方源任务**：`workbuddy_tasksets/00_workbuddy_bench/repo/datasets/wb-bench-office-v1.0/tasks/board-material-update-timeline-excel`
 - **构建脚本**：`multiagent_office_benchmark/scripts/build_task_01.py`（只读源 `workspace.tar.gz`，不改动源仓库）

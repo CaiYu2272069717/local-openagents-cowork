@@ -1,0 +1,10 @@
+{
+  "task_id": "task_03_handbook_policy_revision",
+  "task_version": "2026-12-07.event-boundaries.1",
+  "previous_input_commit": "618c8df",
+  "change_scope": "Remove authoritative baseline/exclusion answers from non-authoritative event requests and answer-count/future-distractor previews from neutral role briefs.",
+  "counts": {"roles": 3, "events": 3, "delivery_units": 7, "handoff_items": 11, "conflicts": 3},
+  "authoritative_assets_and_ground_truth_unchanged": true,
+  "old_runs_unchanged": true,
+  "comparison_note": "Static/build validation is not a new agent experiment; prior scores remain on prior inputs."
+}
