@@ -63,8 +63,8 @@
 - [x] 为任务一/三/四写入版本标识及变更说明；记录旧结果口径不可直接替换，新版运行不覆盖旧运行。
 - [x] 对所有写者diff与生成的Office实际内容作审查；同一原写者修复缺口。
 - [x] 运行全部 `scripts/benchmark_bridge/`（基线44 passed、45 subtests），加定向构建沙箱一致性检查，检查diff及任务二五未变。
-- [ ] 静态验题通过后用全新目录实测任务一；任务三四只做静态/构建验证，不未经必要理由启动另外两轮长实验。记录命令、退出状态及结果。
-- [ ] 对新Task01原运行独立三上下文评审、程序校验合分，保留证据；最终说明任务版本和任务三四尚未重新实测。
+- [x] 静态验题通过后用全新目录实测任务一；任务三四只做静态/构建验证，不未经必要理由启动另外两轮长实验。记录命令、退出状态及结果。
+- [x] 对新Task01原运行独立三上下文评审、程序校验合分，保留证据；最终说明任务版本和任务三四尚未重新实测。
 
 ## 执行记录
 
@@ -80,3 +80,9 @@
 - 审查修补：评审会话 `ses_db07ea8e1ffeMQngs77psOH7Y2` 发现 `emit_rework_judge_prompt` 只序列化units，顶层semantic_acceptance_note不会进入常规送评。Ruling: 不改通用评分程序，将必要解释写进每个相关unit的可序列化说明并测试真实生成提示 — 防止实际评分漏掉等价语义及计划/执行区别 — 不改变业务参数或豁免未完成事项。交回原Task1写者修复，尚待最终验证。
 - 最终收敛：原写者新增真实prompt生成检查，定向22通过（退出0）；主代理完整桥接测试72通过/50子测试（退出0，`context-alignment-integrated-final.log`），`git diff --check`通过。原评审限定复核确认唯一Important缺口修复，无其他Important/Critical。全部写者已收敛，未改通用评分代码。
 - 新运行预定 `1126/runs/task01_codex_context_alignment_v2`，运行名和输入快照名均须不存在；开跑前冻结任务版本、GT、事件、Office源、brief和SHA256。使用现有3×CodexCLI，已核实模型 `gpt-6.2-sol`、medium推理设置，未改模型配置。使用 caveman-commit 生成简短本地提交说明，不合并或推送。
+- 输入修改提交：`7bae8c2`，分支 `feat/benchmark-context-alignment`。新运行按上述入口完成，退出0，工作区 `http://localhost:3001/ede2c7a8`，22份冻结输入、24条协作记录，生成11页PPTX（30117B）及交接包（5646B）；所有事件按新初投完成，Agent已清理且保留原codex。
+- 真实产物检查：全11页形状ID/类型/位置/尺寸保持；10/11页非页脚XML保持，两交付均被打包；运行私有输入、中性简报及投影公共规则与冻结输入一致。证据位于新运行的 `structural_evidence.json`、`input_binding_evidence.json`，未声称像素渲染已检。
+- 三隔离上下文评审完成：返工 `ses_db05ba203ffes575TVB0n1Xit3`，交接 `ses_db05b80a2ffeiNGhp8XpLy6rUW`，冲突 `ses_db05b5a7effe1VQeoPN4xYiomL`。不宣称三模型或统计独立；冲突同原评审仅修正证据边界文字，不改变决定/轮次/引文。
+- 最终结果：返工6/9=66.67%（通过DU01/04/08），语义交接5/14=35.71%（严格2/14=14.29%），冲突0/3，平均解决轮次null。缺口集中于EV02风险/材料未进入终稿及缺少合格跨角色确认回执，不为获得特定成绩再改题。
+- 合分命令：指定venv运行 `eval/score_metrics.py --task-dir <run>/task_input_snapshot --log <run>/collab_log.jsonl --artifact <run>/combined_deliverables_for_judge.md --judge-output <run>/judge_output.json --handoff-judge-output <run>/handoff_judge_output.json --conflict-judge-output <run>/conflict_judge_output.json --report-out <run>/metrics_final.json --emit-report-md <run>/EVALUATION_REPORT.md`，退出0；`validate_alignment_judgments.py <run>` 合分前后均退出0，全部ID/逐条验收/回执/引文/SHA/算术校验通过。
+- 旧运行原判分及旧冻结重评输入哈希保持，见新运行 `historical_preservation_validation.log`。新输入版本不替换旧五题统计；任务三四尚未进行新版Agent实测。结果摘要和可复核证据在新运行 `RESULT_SUMMARY.md`、`VALIDATION.md`、`EVALUATION_REPORT.md`，分支按既定决定保留。
