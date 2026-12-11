@@ -31,6 +31,7 @@ import { MonitorGrid } from '@/components/monitor/monitor-grid';
 import { InboxView } from '@/components/inbox/inbox-view';
 import { AgentDirectoryView } from '@/components/agents/agent-directory-view';
 import { CollabVizView } from '@/components/collab-viz/collab-viz-view';
+import { RqCollabView } from '@/components/rq-collab/rq-collab-view';
  // v1.1 M2
 import { useWorkspace } from '@/lib/workspace-context';
 import { dmCounterpart, myAddress } from '@/lib/dm';
@@ -291,6 +292,9 @@ export function Wrapper() {
               {visitedViews.current.has('inbox') && <Activity mode={viewMode === 'inbox' ? 'visible' : 'hidden'}><InboxView /></Activity>}
               {visitedViews.current.has('agents') && <Activity mode={viewMode === 'agents' ? 'visible' : 'hidden'}><AgentDirectoryView /></Activity>}
               {visitedViews.current.has('collab') && <Activity mode={viewMode === 'collab' ? 'visible' : 'hidden'}><CollabVizView /></Activity>}
+              {visitedViews.current.has('rq-tasks') && <Activity mode={viewMode === 'rq-tasks' ? 'visible' : 'hidden'}><RqCollabView section="tasks" /></Activity>}
+              {visitedViews.current.has('rq-coord') && <Activity mode={viewMode === 'rq-coord' ? 'visible' : 'hidden'}><RqCollabView section="coord" /></Activity>}
+              {visitedViews.current.has('rq-versions') && <Activity mode={viewMode === 'rq-versions' ? 'visible' : 'hidden'}><RqCollabView section="versions" /></Activity>}
 
               {/* Agent profile slide-over (non-chat views keep the overlay) */}
               {isAgentPanelOpen && viewMode !== 'threads' && <AgentProfilePanel />}

@@ -117,6 +117,9 @@ export function DetailHeader({
 export const VIEW_TITLE_KEYS: Record<ViewMode, MessageKey> = {
   threads: "views.threads",
   collab: "views.collab",
+  "rq-tasks": "views.collab",
+  "rq-coord": "views.collab",
+  "rq-versions": "views.collab",
   files: "views.files",
   knowledge: "views.knowledge",
   browser: "views.browser",

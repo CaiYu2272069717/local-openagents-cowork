@@ -2,7 +2,7 @@
 import { useOnboardingSurface, useDismissOnboarding, useWelcomeSurface, useWelcomeNavigation } from './onboarding-surface';
 
 import {
-  Bot, FileText, Inbox, MessageSquare, Network, Sparkles,
+  Bot, FileText, GitBranch, Inbox, Layers, MessageSquare, Network, ShieldAlert, Sparkles,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { UnreadBadge } from '@/components/ui/unread-badge';
@@ -54,6 +54,9 @@ export function NavMain({ onNavigate }: { onNavigate?: () => void }) {
       label: t('views.collab'),
       icon: <Network />,
     },
+    { mode: 'rq-tasks', label: '任务依赖', icon: <GitBranch /> },
+    { mode: 'rq-coord', label: '协调事项', icon: <ShieldAlert /> },
+    { mode: 'rq-versions', label: '版本与交接', icon: <Layers /> },
     ...(hasAgents
       ? ([
           { mode: 'files', label: t('views.files'), icon: <FileText /> },

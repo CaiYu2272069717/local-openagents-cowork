@@ -144,6 +144,18 @@ try {
         Invoke-AgnSafe @("create", $AgentName, "--type", $AgentType, "--path", $Workdir) "create:$AgentName"
         Invoke-AgnSafe @("connect", $AgentName, "--endpoint", $Endpoint) "connect:$AgentName"
     }
+    if ($Meta.coordinator -and $Meta.coordinator.agent_name) {
+        $CoordName = [string]$Meta.coordinator.agent_name
+        $CoordType = [string]$Meta.coordinator.agent_type
+        $CoordDir = [string]$Meta.coordinator.workdir
+        Write-Host "[AGENT] Configuring Coordinator $CoordName (type=$CoordType)"
+        $PrevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & node $AgnBin remove $CoordName 2>$null | Out-Null
+        $ErrorActionPreference = $PrevEap
+        Invoke-AgnSafe @("create", $CoordName, "--type", $CoordType, "--path", $CoordDir) "create:$CoordName"
+        Invoke-AgnSafe @("connect", $CoordName, "--endpoint", $Endpoint) "connect:$CoordName"
+    }
 
     $env:OPENAGENTS_WORKSPACE_TOKEN = $null
     $env:OPENAGENTS_BENCHMARK_RECEIPTS_FILE = Join-Path $PSScriptRoot "agent_receipts.jsonl"
@@ -160,6 +172,9 @@ try {
 Write-Host "[AGENT] Waiting for all $($Meta.roles.Count) agents to report online in workspace $WorkspaceSlug..."
 $Headers = @{ "X-Workspace-Token" = $WorkspaceToken; "Accept" = "application/json" }
 $Expected = @($Meta.roles | ForEach-Object { [string]$_.agent_name })
+if ($Meta.coordinator -and $Meta.coordinator.agent_name) {
+    $Expected += [string]$Meta.coordinator.agent_name
+}
 $Ready = $false
 for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 2
@@ -214,6 +229,7 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="Overwrite an existing run directory (must contain run_meta.json)")
     parser.add_argument("--benchmark-root", default=str(DEFAULT_BENCHMARK_ROOT))
     parser.add_argument("--connector-bin", default=str(DEFAULT_CONNECTOR_BIN))
+    parser.add_argument("--with-coordinator", action="store_true", help="Provision a concurrent RQ2 Coordinator Agent alongside specialist roles")
     args = parser.parse_args()
 
     benchmark_root = Path(args.benchmark_root).resolve()
@@ -312,7 +328,21 @@ def main() -> int:
                 headers=sessions[member['role']],
             )
 
-    # 4) Create one public shared channel containing ALL 3 agents and ALL 3 human roles
+    # Optional concurrent RQ2 Coordinator Agent (no private inputs, no spoilers)
+    coordinator_entry = None
+    channel_participants = [r["agent_name"] for r in role_entries]
+    if args.with_coordinator:
+        coord_dir = (run_dir / "agents" / "coordinator").resolve()
+        coord_dir.mkdir(parents=True, exist_ok=True)
+        coordinator_entry = {
+            "role": "coordinator",
+            "agent_name": sanitize_agent_name(task_dir.name, "coordinator", run_tag=run_tag),
+            "agent_type": args.default_agent_type,
+            "workdir": str(coord_dir),
+        }
+        channel_participants.append(coordinator_entry["agent_name"])
+
+    # 4) Create one public shared channel containing ALL 3 agents (and optional coordinator) and ALL 3 human roles
     channel_name = f"collab-{run_tag}"
     api_request(
         args.endpoint,
@@ -329,13 +359,36 @@ def main() -> int:
                 "title": f"{task_dir.name} 协同频道",
                 "title_manually_set": True,
                 "visibility": "public",
-                "participants": [r["agent_name"] for r in role_entries],
+                "participants": channel_participants,
                 "human_participants": [r["email"] for r in role_entries],
                 "master": owner["agent_name"],
             },
         },
         headers={"X-Workspace-Token": workspace_token},
     )
+
+    # Pre-register minimal role->agent bindings in RQ task pool (no spoilers) when coordinator is enabled
+    if args.with_coordinator:
+        for r in role_entries:
+            try:
+                api_request(
+                    args.endpoint,
+                    "POST",
+                    "/v1/rq/tasks",
+                    payload={
+                        "network": workspace_id,
+                        "task_key": r["role"],
+                        "title": f"{r['display_name']} 协同任务",
+                        "owner_role": r["role"],
+                        "owner_email": r["email"],
+                        "agent_name": r["agent_name"],
+                        "status": "not_started",
+                        "notify_coordinator": False,
+                    },
+                    headers={"X-Workspace-Token": workspace_token},
+                )
+            except Exception:
+                pass
 
     oa_meta = {
         "task_dir": str(task_dir),
@@ -352,6 +405,7 @@ def main() -> int:
         "workspace_url": f"{args.frontend_url.rstrip('/')}/{workspace_slug}",
         "channel_name": channel_name,
         "roles": role_entries,
+        "coordinator": coordinator_entry,
         "created_at": now_iso(),
     }
     (run_dir / "openagents_run.json").write_text(

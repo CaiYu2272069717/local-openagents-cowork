@@ -4,7 +4,7 @@ import { ConnectAgentButton } from './connect-agent-button';
 import * as React from 'react';
 import Image from 'next/image';
 import {
-  Bot, FileText, Inbox, Mail, MessageSquare, Network, Sparkles,
+  Bot, FileText, GitBranch, Inbox, Layers, Mail, MessageSquare, Network, ShieldAlert, Sparkles,
 } from 'lucide-react';
 import {
 Sidebar,
@@ -78,6 +78,9 @@ export function NavRail() {
       label: t('views.collab'),
       icon: <Network />,
     },
+    { mode: 'rq-tasks', label: '任务依赖', icon: <GitBranch /> },
+    { mode: 'rq-coord', label: '协调事项', icon: <ShieldAlert /> },
+    { mode: 'rq-versions', label: '版本与交接', icon: <Layers /> },
     { mode: 'files', label: t('views.files'), icon: <FileText /> },
     {
       mode: 'inbox',

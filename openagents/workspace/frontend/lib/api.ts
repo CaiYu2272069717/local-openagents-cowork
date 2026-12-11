@@ -1215,6 +1215,29 @@ class WorkspaceApi {
     };
   }
 
+  /** Fetch real-time RQ1 & RQ2 collaboration snapshot (role-filtered for S1 isolation). */
+  async getRqSnapshot(viewerRole?: string): Promise<Record<string, unknown>> {
+    const params = new URLSearchParams({ network: this.workspaceId });
+    if (viewerRole) params.set('viewer_role', viewerRole);
+    return this.request<Record<string, unknown>>(`/v1/rq/snapshot?${params.toString()}`);
+  }
+
+  /** Invoke an RQ1/RQ2 collaboration POST action (automatically binds current workspace). */
+  async rqPost(path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(`/v1/rq/${path.replace(/^\/+/, '')}`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, network: this.workspaceId }),
+    });
+  }
+
+  /** Invoke an RQ1/RQ2 collaboration PATCH action. */
+  async rqPatch(path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(`/v1/rq/${path.replace(/^\/+/, '')}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ ...body, network: this.workspaceId }),
+    });
+  }
+
   /** Read-only workspace-member fetch for files displayed in global collaboration history. */
   async fetchCollabFile(fileId: string, signal?: AbortSignal): Promise<Response> {
     const headers: Record<string, string> = {};
