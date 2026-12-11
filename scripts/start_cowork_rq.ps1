@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$RepoRoot = Split-Path -Parent $PSScriptRoot
+$RepoRoot = (Resolve-Path (Split-Path -Parent $PSScriptRoot)).Path
 $BackendDir = Join-Path $RepoRoot "openagents\workspace\backend"
 $FrontendDir = Join-Path $RepoRoot "openagents\workspace\frontend"
 $VenvPython = "D:\ZJU\gradulation-design\1126\openagents\openagents\workspace\backend\.venv\Scripts\python.exe"
@@ -42,13 +42,19 @@ $SessionSecret = (Get-Content -Path $SecretFile -Raw -Encoding UTF8).Trim()
 $DbPath = (Join-Path $RuntimeRoot "data\cowork_rq.db").Replace("\", "/")
 $FilesPath = Join-Path $RuntimeRoot "files"
 
+# Exact backend environment variables matching OpenAgents local offline baseline
 $env:DATABASE_URL = "sqlite:///$DbPath"
-$env:LOCAL_FILES_DIR = $FilesPath
 $env:LOCAL_AUTH_ENABLED = "true"
 $env:LOCAL_AUTH_SHARED_PASSCODE = ""
 $env:WORKSPACE_SESSION_SECRET = $SessionSecret
-$env:FRONTEND_BASE_URL = "http://localhost:$FrontendPort"
+$env:AUTH_MODE = "workspace_token"
+$env:IDENTITY_MODE = "standalone"
 $env:CORS_ORIGINS = "http://localhost:$FrontendPort,http://127.0.0.1:$FrontendPort"
+$env:FILE_STORAGE_BACKEND = "local"
+$env:FILE_STORAGE_PATH = $FilesPath
+$env:MAX_FILE_SIZE = "52428800"
+$env:FRONTEND_BASE_URL = "http://127.0.0.1:$FrontendPort"
+$env:PUBLIC_API_BASE = "http://${BindHost}:${BackendPort}"
 $env:PYTHONPATH = $BackendDir
 
 $backendOut = Join-Path $RuntimeRoot "logs\backend.stdout.log"
@@ -65,9 +71,25 @@ Write-Host "[BACKEND] Started PID=$($backendProc.Id) on http://${BindHost}:${Bac
 
 $frontendProc = $null
 if (-not $SkipFrontend) {
-    $env:NEXT_PUBLIC_WORKSPACE_BACKEND_URL = "http://${BindHost}:${BackendPort}"
-    $env:NEXT_PUBLIC_LOCAL_AUTH_ENABLED = "true"
+    # Write exact frontend .env.local so Next.js always compiles with local quick-login enabled
+    $frontendEnvContent = @(
+        "NEXT_PUBLIC_API_URL=http://${BindHost}:${BackendPort}"
+        "NEXT_PUBLIC_LOCAL_AUTH=1"
+        "NEXT_PUBLIC_INLINE_LOGIN=1"
+        "NEXT_PUBLIC_FIRST_PARTY_HOSTNAMES=localhost,127.0.0.1"
+        "NEXT_PUBLIC_TAB_ISOLATED_AUTH=0"
+        "WORKSPACE_DEV_API_TARGET=http://${BindHost}:${BackendPort}"
+    ) -join "`n"
+    Set-Content -Path (Join-Path $FrontendDir ".env.local") -Value ($frontendEnvContent + "`n") -Encoding UTF8
+
+    $env:NEXT_PUBLIC_API_URL = "http://${BindHost}:${BackendPort}"
+    $env:NEXT_PUBLIC_LOCAL_AUTH = "1"
+    $env:NEXT_PUBLIC_INLINE_LOGIN = "1"
+    $env:NEXT_PUBLIC_FIRST_PARTY_HOSTNAMES = "localhost,127.0.0.1"
+    $env:NEXT_PUBLIC_TAB_ISOLATED_AUTH = "0"
+    $env:WORKSPACE_DEV_API_TARGET = "http://${BindHost}:${BackendPort}"
     $env:PORT = "$FrontendPort"
+
     $frontendOut = Join-Path $RuntimeRoot "logs\frontend.stdout.log"
     $frontendErr = Join-Path $RuntimeRoot "logs\frontend.stderr.log"
     $nextBin = Join-Path $FrontendDir "node_modules\next\dist\bin\next"
@@ -77,7 +99,7 @@ if (-not $SkipFrontend) {
         -RedirectStandardOutput $frontendOut `
         -RedirectStandardError $frontendErr `
         -PassThru
-    Write-Host "[FRONTEND] Started PID=$($frontendProc.Id) on http://localhost:${FrontendPort}"
+    Write-Host "[FRONTEND] Started PID=$($frontendProc.Id) on http://127.0.0.1:${FrontendPort}"
 }
 
 @{

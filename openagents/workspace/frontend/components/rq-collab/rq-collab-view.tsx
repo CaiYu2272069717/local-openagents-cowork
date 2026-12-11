@@ -160,6 +160,45 @@ function inferRoleFromEmail(email?: string | null): string {
   return email.split('@')[0].trim();
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  not_started: '未开始',
+  in_progress: '进行中',
+  blocked: '已阻塞',
+  completed: '已完成',
+  pending_confirmation: '待确认',
+  confirmed: '已确认生效',
+  rejected: '已驳回',
+  superseded: '已被取代',
+  detected: '已发现',
+  negotiating: '协商中',
+  proposed: '待确认方案',
+  resolved: '已解决',
+  dismissed: '非实质冲突',
+  escalated: '已升级人工',
+  pending: '待执行',
+  verified: '已复核',
+};
+
+const KIND_LABELS: Record<string, string> = {
+  data: '数据依赖',
+  temporal: '时序依赖',
+  cowrite: '同写依赖',
+  business_object: '对象关联',
+  deadline: '交付期限变更',
+  review_requirement: '审核要求变更',
+  core_goal: '核心目标变更',
+  constraint: '约束变更',
+  artifact: '成果变更',
+  compound: '复合变更',
+  keep: '保持原任务',
+  update_input: '更新任务输入',
+  adjust_plan: '调整执行计划',
+  local_patch: '局部修复',
+  replan: '重新规划',
+};
+
+const labelOf = (map: Record<string, string>, key: string) => map[key] || key;
+
 export function RqCollabView({ section }: { section: RqSection }) {
   const { workspace, currentUser } = useWorkspace();
   const viewerRole = inferRoleFromEmail(currentUser?.id) || currentUser?.name || '';
@@ -253,12 +292,12 @@ export function RqCollabView({ section }: { section: RqSection }) {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
       {/* Header */}
-      <div className="flex items-center justify-between border-b px-6 py-4">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-6 py-4">
+        <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight">{titles[section].title}</h1>
           <p className="text-xs text-muted-foreground mt-0.5">{titles[section].subtitle}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Badge variant="outline" className="text-xs">
             当前视角：{viewerRole || '未识别角色'}
           </Badge>
@@ -308,7 +347,7 @@ export function RqCollabView({ section }: { section: RqSection }) {
                         <div className="flex items-center gap-1">
                           <Badge variant="outline" className="text-[11px]">v{t.version}</Badge>
                           <Badge variant={t.status === 'completed' ? 'default' : t.status === 'blocked' ? 'destructive' : 'secondary'} className="text-[11px]">
-                            {t.status}
+                            {labelOf(STATUS_LABELS, t.status)}
                           </Badge>
                         </div>
                       </div>
@@ -356,7 +395,7 @@ export function RqCollabView({ section }: { section: RqSection }) {
                           <Badge variant="secondary">{up ? `${up.owner_role} · ${up.title}` : d.upstream_task_id}</Badge>
                           <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
                           <Badge variant="secondary">{down ? `${down.owner_role} · ${down.title}` : d.downstream_task_id}</Badge>
-                          <Badge variant="outline">{d.kind}</Badge>
+                          <Badge variant="outline">{labelOf(KIND_LABELS, d.kind)}</Badge>
                         </div>
                         {d.description && <span className="text-muted-foreground">{d.description}</span>}
                       </div>
@@ -389,13 +428,13 @@ export function RqCollabView({ section }: { section: RqSection }) {
                           <div>
                             <div className="font-medium text-sm flex items-center gap-2">
                               {c.title}
-                              <Badge variant="outline" className="text-[11px]">{c.change_type}</Badge>
+                              <Badge variant="outline" className="text-[11px]">{labelOf(KIND_LABELS, c.change_type)}</Badge>
                               {c.effective_version ? <Badge className="text-[11px]">已冻结 v{c.effective_version}</Badge> : null}
                             </div>
                             <p className="text-xs text-muted-foreground mt-1">{c.summary}</p>
                           </div>
                           <Badge variant={c.status === 'confirmed' ? 'default' : 'secondary'}>
-                            {c.status} ({confCount}/{reqTotal})
+                            {labelOf(STATUS_LABELS, c.status)} ({confCount}/{reqTotal})
                           </Badge>
                         </div>
                         <div className="flex flex-wrap gap-2 text-[11px]">
@@ -462,7 +501,7 @@ export function RqCollabView({ section }: { section: RqSection }) {
                           <p className="text-xs text-muted-foreground mt-1">{cf.summary}</p>
                         </div>
                         <Badge variant={cf.status === 'resolved' ? 'default' : cf.status === 'escalated' ? 'destructive' : 'secondary'}>
-                          {cf.status}
+                          {labelOf(STATUS_LABELS, cf.status)}
                         </Badge>
                       </div>
                       {Object.keys(cf.positions || {}).length > 0 && (
@@ -522,11 +561,11 @@ export function RqCollabView({ section }: { section: RqSection }) {
                 <div className="space-y-2.5">
                   {snapshot.reworks.map((rw) => (
                     <div key={rw.id} className="rounded-lg border bg-card p-4 space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="font-medium">
-                          目标角色：{rw.target_role} · 策略：<Badge variant="outline">{rw.strategy}</Badge>
+                          目标角色：{rw.target_role} · 策略：<Badge variant="outline">{labelOf(KIND_LABELS, rw.strategy)}</Badge>
                         </div>
-                        <Badge variant={rw.status === 'verified' ? 'default' : 'secondary'}>{rw.status}</Badge>
+                        <Badge variant={rw.status === 'verified' ? 'default' : 'secondary'}>{labelOf(STATUS_LABELS, rw.status)}</Badge>
                       </div>
                       <p>{rw.action_summary}</p>
                       <div className="flex flex-wrap gap-3">
@@ -595,7 +634,7 @@ export function RqCollabView({ section }: { section: RqSection }) {
                     <div key={bv.id} className="rounded-lg border bg-card px-4 py-3 text-xs flex items-center justify-between gap-2">
                       <div>
                         <Badge className="mr-2">v{bv.version_no}</Badge>
-                        <span className="font-medium">{bv.summary}</span>
+                        <span className="font-medium">{bv.summary.replace(/^v\d+:\s*/, '')}</span>
                       </div>
                       <span className="text-muted-foreground">确认方：{bv.confirmed_by.join('、')}</span>
                     </div>
@@ -606,12 +645,12 @@ export function RqCollabView({ section }: { section: RqSection }) {
 
             {/* S1 Three-Layer Contexts */}
             <section className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Lock className="h-4 w-4 text-primary" />
                   <h2 className="text-sm font-semibold">S1 分层上下文目录（当前视角可见 {snapshot.contexts.length} 条）</h2>
                 </div>
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
                   {(['all', 'must_share', 'subscribable', 'isolated'] as const).map((layer) => (
                     <Button
                       key={layer}
@@ -630,8 +669,8 @@ export function RqCollabView({ section }: { section: RqSection }) {
                   .filter((c) => contextFilter === 'all' || c.layer === contextFilter)
                   .map((c) => (
                     <div key={c.id} className="rounded-lg border bg-card p-4 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between">
-                        <div className="font-medium text-sm flex items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-medium text-sm flex flex-wrap items-center gap-2">
                           {c.title}
                           <Badge variant={c.layer === 'must_share' ? 'default' : c.layer === 'isolated' ? 'destructive' : 'secondary'}>
                             {c.layer === 'must_share' ? '必须共享' : c.layer === 'subscribable' ? '可订阅' : '隔离'}
