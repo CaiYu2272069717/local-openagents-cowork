@@ -47,8 +47,11 @@ def main() -> int:
     token = get_workspace_token(meta)
     channel = meta["channel_name"]
 
-    # 1) Send workspace.agent.control stop to each role agent in the channel
-    for role_info in meta.get("roles", []):
+    # 1) Send workspace.agent.control stop to each role agent (and optional coordinator) in the channel
+    all_agents = list(meta.get("roles", []))
+    if isinstance(meta.get("coordinator"), dict) and meta["coordinator"].get("agent_name"):
+        all_agents.append(meta["coordinator"])
+    for role_info in all_agents:
         agent_name = role_info["agent_name"]
         try:
             _api(

@@ -98,6 +98,13 @@ def build_identity_lookup(meta: dict[str, Any]) -> tuple[dict[str, str], list[st
             em = entry["email"].lower()
             lookup[em] = role
             lookup[f"human:{em}"] = role
+    coord = meta.get("coordinator")
+    if isinstance(coord, dict) and coord.get("agent_name"):
+        cn = coord["agent_name"].lower()
+        lookup["coordinator"] = "coordinator"
+        lookup[cn] = "coordinator"
+        lookup[f"agent:{cn}"] = "coordinator"
+        lookup[f"openagents:{cn}"] = "coordinator"
     return lookup, all_roles
 
 
