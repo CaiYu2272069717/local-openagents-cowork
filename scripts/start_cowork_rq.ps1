@@ -96,9 +96,9 @@ if (-not (Wait-HttpReady "http://${BindHost}:${BackendPort}/health" 30 500) -or 
 Write-Host "[OK] Backend ready:  http://${BindHost}:${BackendPort}/health"
 
 if (-not $SkipFrontend) {
-    if (-not (Wait-HttpReady "http://localhost:${FrontendPort}/login" 60 1000) -or $frontendProc.HasExited) {
-        Write-Error "Frontend failed health check on http://localhost:${FrontendPort}/login. See $frontendErr"
+    if (-not (Wait-HttpReady "http://127.0.0.1:${FrontendPort}/login" 60 1000) -or $frontendProc.HasExited) {
+        Write-Error "Frontend failed health check on http://127.0.0.1:${FrontendPort}/login. See $frontendErr"
         exit 1
     }
-    Write-Host "[OK] Frontend ready: http://localhost:${FrontendPort}/login"
+    Write-Host "[OK] Frontend ready: http://127.0.0.1:${FrontendPort}/login"
 }
