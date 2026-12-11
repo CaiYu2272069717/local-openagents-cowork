@@ -173,8 +173,19 @@ def test_rq1_s2_dependency_routing_compound_change_and_baseline_freeze(client, d
     assert c_data.json()["data"]["change"]["status"] == "confirmed"
     assert c_data.json()["data"]["frozen_baseline"]["version_no"] == 1
 
+    # Verify targeted cross-role confirmation sync messages went ONLY to direct peers, NEVER to logistics!
+    sync_evs = [
+        ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
+        if (ev.metadata_ or {}).get("rq_sync_kind") == "RQ1 变更确认同步"
+    ]
+    assert len(sync_evs) == 2
+    for ev in sync_evs:
+        targets = (ev.metadata_ or {}).get("target_agents") or []
+        assert "logistics-agent" not in targets
+        assert ev.source.replace("openagents:", "") not in targets
 
-def test_rq2_s3_s4_conflict_coordination_and_s5_local_rework_and_cas(client, monkeypatch):
+
+def test_rq2_s3_s4_conflict_coordination_and_s5_local_rework_and_cas(client, db, monkeypatch):
     ws_id, headers = _setup_workspace(client, monkeypatch)
 
     # Register tasks & verify optimistic CAS version check.
@@ -227,6 +238,19 @@ def test_rq2_s3_s4_conflict_coordination_and_s5_local_rework_and_cas(client, mon
         "network": ws_id, "role": "finance", "decision": "agree",
     })
     assert r_done.json()["data"]["conflict"]["status"] == "resolved"
+
+    # Verify targeted cross-role conflict confirmation sync messages were emitted from each confirming agent to peer!
+    cf_sync_evs = [
+        ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
+        if (ev.metadata_ or {}).get("rq_sync_kind") == "RQ2 冲突确认同步"
+    ]
+    assert len(cf_sync_evs) == 2
+    sources = {ev.source for ev in cf_sync_evs}
+    assert sources == {"openagents:pmo-agent", "openagents:finance-agent"}
+    for ev in cf_sync_evs:
+        targets = (ev.metadata_ or {}).get("target_agents") or []
+        assert ev.source.replace("openagents:", "") not in targets
+        assert "logistics-agent" not in targets
 
     # S5: Coordinator records localized rework plan (preserve unaffected parts).
     r_rw = client.post("/v1/rq/reworks", headers=headers, json={

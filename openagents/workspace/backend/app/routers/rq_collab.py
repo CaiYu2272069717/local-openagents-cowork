@@ -765,6 +765,23 @@ def confirm_rq_change(
     else:
         frozen_bv = eng.try_freeze_baseline_version(db, ws_id, change)
 
+    peer_roles = list(dict.fromkeys([
+        *(change.required_confirmers or []),
+        *((change.affected_map or {}).get("direct") or []),
+    ]))
+    eng.broadcast_confirmation_sync(
+        db,
+        ws_id,
+        sender_role=body.role,
+        sender_actor=body.actor or body.role,
+        peer_roles=peer_roles,
+        tag="RQ1 变更确认同步",
+        title=change.title,
+        decision=body.decision,
+        comment=body.comment,
+        extra_metadata={"rq_change_id": change.id},
+    )
+
     db.commit()
     db.refresh(change)
     return success_response({
@@ -1002,6 +1019,19 @@ def confirm_rq_conflict(
     elif required and all((confs.get(r) or {}).get("decision") == "agree" for r in required):
         conflict.status = "resolved"
         conflict.resolved_at = _now()
+
+    eng.broadcast_confirmation_sync(
+        db,
+        ws_id,
+        sender_role=body.role,
+        sender_actor=body.actor or body.role,
+        peer_roles=list(dict.fromkeys([*(conflict.required_confirmers or []), *(conflict.involved_roles or [])])),
+        tag="RQ2 冲突确认同步",
+        title=conflict.title,
+        decision=body.decision,
+        comment=body.comment or (conflict.resolution_summary or ""),
+        extra_metadata={"rq_conflict_id": conflict.id},
+    )
 
     db.commit()
     db.refresh(conflict)

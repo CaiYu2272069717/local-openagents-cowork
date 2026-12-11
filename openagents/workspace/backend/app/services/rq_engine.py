@@ -512,6 +512,61 @@ def try_freeze_baseline_version(
     return bv
 
 
+def broadcast_confirmation_sync(
+    db: Session,
+    workspace_id: str,
+    *,
+    sender_role: str,
+    sender_actor: str,
+    peer_roles: list[str],
+    tag: str,
+    title: str,
+    decision: str,
+    comment: str = "",
+    channel_name: Optional[str] = None,
+    extra_metadata: Optional[dict[str, Any]] = None,
+) -> Optional[str]:
+    """Emit a targeted cross-role confirmation receipt message ONLY to involved/direct peer agents."""
+    tasks = db.execute(select(RqTask).where(RqTask.workspace_id == workspace_id)).scalars().all()
+    role_to_agent = {t.owner_role: t.agent_name for t in tasks if t.owner_role and t.agent_name}
+
+    peer_agents = [
+        role_to_agent[r]
+        for r in dict.fromkeys(peer_roles)
+        if r != sender_role and role_to_agent.get(r)
+    ]
+    if not peer_agents:
+        return None
+
+    sender_agent = role_to_agent.get(sender_role)
+    if sender_agent:
+        source = f"openagents:{sender_agent}"
+    elif sender_actor and ":" in sender_actor:
+        source = sender_actor
+    elif sender_actor:
+        source = f"openagents:{sender_actor}"
+    else:
+        source = f"role:{sender_role}"
+
+    decision_cn = "同意" if decision == "agree" else "提出异议"
+    mentions = " ".join(f"@{a}" for a in peer_agents)
+    detail = f"\n意见说明：{comment}" if comment else ""
+    content = (
+        f"{mentions} [{tag} | {sender_role} 已{decision_cn}]\n"
+        f"事项：{title}{detail}\n"
+        "（跨角色确认同步回执：如无新增异议，请按已确认口径推进，无需重复寒暄回复。）"
+    )
+    return push_channel_event(
+        db,
+        workspace_id,
+        source=source,
+        content=content,
+        target_agents=peer_agents,
+        channel_name=channel_name,
+        extra_metadata={"rq_sync_kind": tag, "rq_decision": decision, **(extra_metadata or {})},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Metrics Computation (RQ1 & RQ2 Quantitative Indicators)
 # ---------------------------------------------------------------------------
