@@ -9,6 +9,11 @@ const nextConfig = {
   // optimiser errors or runs out of quota the sidebar logo breaks and its
   // alt text spills into the brand block. Serve the files as-is.
   images: { unoptimized: true },
+  webpack(config) {
+    // Prevent duplicate Next.js React context modules when node_modules is a Windows junction.
+    config.resolve.symlinks = false;
+    return config;
+  },
   async redirects() {
     return [
       // NOTE: `/` on workspace.openagents.org used to redirect to the marketing
