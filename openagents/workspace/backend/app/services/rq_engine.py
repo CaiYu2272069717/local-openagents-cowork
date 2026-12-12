@@ -3,10 +3,9 @@
 RQ1 & RQ2 Core Collaboration Engine.
 
 Deterministic logic (rules, sensitivity guard, dependency graph traversal,
-compound change aggregation, confirmation state machine, CAS version checks,
-and native OpenAgents EventRecord dispatch) lives here.
-Semantic reasoning (conflict detection, negotiation, rework scoping) is
-performed by the concurrent Coordinator Agent & Specialist Agents via LLM.
+dependency-driven S1 context routing, compound change aggregation,
+idempotent confirmation & baseline freeze, conflict hold/resume,
+anti-spam coordinator cooldown, and native OpenAgents EventRecord dispatch).
 """
 
 from __future__ import annotations
@@ -16,13 +15,13 @@ import re
 import time
 import uuid
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Channel, EventRecord, Workspace, WorkspaceMember, _now
+from app.models import Channel, EventRecord, WorkspaceMember, _now
 from app.models_rq import (
     RqBaselineVersion,
     RqChange,
@@ -45,6 +44,9 @@ DEFAULT_SENSITIVE_PATTERNS = (
 
 # Debounce window (seconds) for aggregating compound changes in the same workspace.
 COMPOUND_WINDOW_SECONDS = 30
+
+# Cooldown window (seconds) to prevent spamming the coordinator with back-to-back triggers.
+COORDINATOR_COOLDOWN_SECONDS = 20
 
 # Map RQ2 S5 impact level -> recommended rework strategy.
 IMPACT_TO_STRATEGY = {
@@ -72,7 +74,6 @@ def resolve_shared_channel(db: Session, workspace_id: str, preferred: Optional[s
     ).scalar_one_or_none()
     if ch:
         return ch.name
-    # Create a default channel if none exists yet.
     name = "session-main"
     db.add(Channel(
         id=str(uuid.uuid4()),
@@ -143,7 +144,6 @@ def push_channel_event(
         ch.last_event_at = now_ms
     db.flush()
 
-    # Notify live SSE subscribers and invalidate poll cache (best-effort, non-blocking).
     try:
         from app.routers.events import _invalidate_poll_cache
         from app import cache
@@ -171,11 +171,40 @@ def ping_coordinator(
     trigger_kind: str,
     summary: str,
     channel_name: Optional[str] = None,
+    force: bool = False,
 ) -> Optional[str]:
-    """Wake the concurrent Coordinator Agent (if present) when plans/contexts/changes update."""
+    """Wake the concurrent Coordinator Agent with anti-spam cooldown & unconsumed-trigger dedup."""
     coord = find_coordinator_agent(db, workspace_id)
     if not coord:
         return None
+
+    if not force:
+        now_ms = int(time.time() * 1000)
+        last_trigger = db.execute(
+            select(EventRecord)
+            .where(
+                EventRecord.network_id == str(workspace_id),
+                EventRecord.source == "system:rq-coordinator-trigger",
+            )
+            .order_by(EventRecord.timestamp.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if last_trigger is not None:
+            age_sec = (now_ms - int(last_trigger.timestamp or 0)) / 1000.0
+            if age_sec < COORDINATOR_COOLDOWN_SECONDS:
+                # Check whether coordinator already replied after last_trigger.
+                coord_replied = db.execute(
+                    select(EventRecord.id)
+                    .where(
+                        EventRecord.network_id == str(workspace_id),
+                        EventRecord.source == f"openagents:{coord}",
+                        EventRecord.timestamp > last_trigger.timestamp,
+                    )
+                    .limit(1)
+                ).scalar_one_or_none()
+                if coord_replied is None:
+                    return None
+
     content = (
         f"@{coord} [RQ2 协调触发 | {trigger_kind}]\n"
         f"{summary}\n"
@@ -193,7 +222,49 @@ def ping_coordinator(
 
 
 # ---------------------------------------------------------------------------
-# RQ1 S1: Sensitivity Boundary Check & Context Filtering
+# Auto-Dependency Inference (helps weaker models keep dependency graph fresh)
+# ---------------------------------------------------------------------------
+
+def auto_infer_cowrite_dependencies(db: Session, workspace_id: str, task: RqTask) -> list[RqDependency]:
+    """Automatically link tasks sharing the same expected_artifact as cowrite dependencies."""
+    art = (task.expected_artifact or "").strip().lower()
+    if not art:
+        return []
+    peers = db.execute(
+        select(RqTask).where(RqTask.workspace_id == workspace_id, RqTask.id != task.id)
+    ).scalars().all()
+    created: list[RqDependency] = []
+    for peer in peers:
+        if (peer.expected_artifact or "").strip().lower() != art:
+            continue
+        exists = db.execute(
+            select(RqDependency).where(
+                RqDependency.workspace_id == workspace_id,
+                RqDependency.kind == "cowrite",
+                (
+                    ((RqDependency.upstream_task_id == task.id) & (RqDependency.downstream_task_id == peer.id))
+                    | ((RqDependency.upstream_task_id == peer.id) & (RqDependency.downstream_task_id == task.id))
+                ),
+            ).limit(1)
+        ).scalar_one_or_none()
+        if not exists:
+            dep = RqDependency(
+                workspace_id=workspace_id,
+                upstream_task_id=peer.id,
+                downstream_task_id=task.id,
+                kind="cowrite",
+                description=f"共同读写交付物：{task.expected_artifact}",
+                created_by="system:auto-dep",
+            )
+            db.add(dep)
+            created.append(dep)
+    if created:
+        db.flush()
+    return created
+
+
+# ---------------------------------------------------------------------------
+# RQ1 S1: Sensitivity Boundary Check, Dependency-Driven Context Routing & Filtering
 # ---------------------------------------------------------------------------
 
 def check_sensitivity(
@@ -206,13 +277,11 @@ def check_sensitivity(
     if not combined.strip():
         return True, None
 
-    # 1. Check built-in sensitive patterns.
     for pat in DEFAULT_SENSITIVE_PATTERNS:
         m = pat.search(combined)
         if m:
             return False, f"检测到敏感边界标记或受限模式：{m.group(0)}"
 
-    # 2. Check custom sensitive markers registered on isolated contexts in this workspace.
     isolated_rows = db.execute(
         select(RqContext).where(
             RqContext.workspace_id == workspace_id,
@@ -225,6 +294,83 @@ def check_sensitivity(
                 if marker.strip() in combined:
                     return False, f"检测到与隔离资料 [{row.title}] 冲突的敏感标记：{marker.strip()}"
     return True, None
+
+
+def resolve_context_recipients(
+    db: Session,
+    workspace_id: str,
+    *,
+    owner_role: str,
+    allowed_roles: list[str],
+) -> dict[str, Any]:
+    """Route S1 must_share context using the task dependency graph (direct / indirect / unaffected)."""
+    tasks = db.execute(
+        select(RqTask).where(RqTask.workspace_id == workspace_id)
+    ).scalars().all()
+    deps = db.execute(
+        select(RqDependency).where(RqDependency.workspace_id == workspace_id)
+    ).scalars().all()
+
+    task_by_id = {t.id: t for t in tasks}
+    role_to_agent = {t.owner_role: t.agent_name for t in tasks if t.owner_role and t.agent_name}
+    peer_roles = sorted({t.owner_role for t in tasks if t.owner_role and t.owner_role != owner_role})
+    allowed_set = set(allowed_roles) if allowed_roles else set(peer_roles)
+
+    seed_ids = {t.id for t in tasks if t.owner_role == owner_role}
+    direct_roles: set[str] = set()
+    indirect_roles: set[str] = set()
+    matched_deps: list[str] = []
+
+    if seed_ids and deps:
+        adj: dict[str, list[tuple[str, str, str]]] = {}
+        for d in deps:
+            adj.setdefault(d.upstream_task_id, []).append((d.downstream_task_id, d.kind, d.id))
+            adj.setdefault(d.downstream_task_id, []).append((d.upstream_task_id, d.kind, d.id))
+
+        visited: dict[str, int] = {sid: 0 for sid in seed_ids}
+        queue: deque[tuple[str, int]] = deque((sid, 0) for sid in seed_ids)
+        while queue:
+            curr, dist = queue.popleft()
+            for nxt, kind, dep_id in adj.get(curr, []):
+                if nxt not in visited and nxt in task_by_id:
+                    ndist = dist + 1
+                    visited[nxt] = ndist
+                    role = task_by_id[nxt].owner_role
+                    if role and role != owner_role:
+                        matched_deps.append(dep_id)
+                        if ndist == 1:
+                            direct_roles.add(role)
+                        else:
+                            indirect_roles.add(role)
+                    queue.append((nxt, ndist))
+
+    # Also include roles sharing the same expected_artifact as direct cowrite dependents.
+    owner_arts = {(t.expected_artifact or "").strip().lower() for t in tasks if t.owner_role == owner_role and t.expected_artifact}
+    if owner_arts:
+        for t in tasks:
+            if t.owner_role != owner_role and (t.expected_artifact or "").strip().lower() in owner_arts:
+                direct_roles.add(t.owner_role)
+
+    if direct_roles or indirect_roles:
+        routed_by = "dependency_graph"
+        direct_roles = direct_roles & allowed_set
+        indirect_roles = (indirect_roles & allowed_set) - direct_roles
+    else:
+        # Cold-start fallback when no dependency edges have been registered yet.
+        routed_by = "allowed_roles_fallback"
+        direct_roles = set(peer_roles) & allowed_set
+        indirect_roles = set()
+
+    unaffected_roles = [r for r in peer_roles if r not in direct_roles and r not in indirect_roles]
+    return {
+        "routed_by": routed_by,
+        "direct_roles": sorted(direct_roles),
+        "indirect_roles": sorted(indirect_roles),
+        "unaffected_roles": sorted(unaffected_roles),
+        "direct_agents": [role_to_agent[r] for r in sorted(direct_roles) if role_to_agent.get(r)],
+        "role_to_agent": role_to_agent,
+        "matched_dependency_ids": sorted(set(matched_deps)),
+    }
 
 
 def serialize_context(row: RqContext, viewer_role: Optional[str]) -> dict[str, Any]:
@@ -257,7 +403,6 @@ def serialize_context(row: RqContext, viewer_role: Optional[str]) -> dict[str, A
 def is_context_visible(row: RqContext, viewer_role: Optional[str]) -> bool:
     """Enforce S1 three-layer visibility rules."""
     if row.layer == "isolated":
-        # Strictly owner-only; coordinator & other roles NEVER see isolated items.
         return bool(viewer_role and viewer_role == row.owner_role)
     if row.sensitivity_check == "blocked":
         return bool(viewer_role and viewer_role == row.owner_role)
@@ -272,7 +417,7 @@ def is_context_visible(row: RqContext, viewer_role: Optional[str]) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# RQ1 S2: Dependency-Based Impact Routing & Compound Change Aggregation
+# RQ1 S2: Dependency-Based Impact Routing, Compound Aggregation & Idempotent Freeze
 # ---------------------------------------------------------------------------
 
 def compute_impact_routing(
@@ -299,15 +444,12 @@ def compute_impact_routing(
     direct_roles: set[str] = set(explicit_direct_roles or [])
     indirect_roles: set[str] = set(explicit_indirect_roles or [])
 
-    # Always include the proposer if they own a task.
     if proposed_by in all_roles:
         direct_roles.add(proposed_by)
 
-    # Global core_goal changes directly affect all task owners.
     if change_type == "core_goal":
         direct_roles.update(all_roles)
     else:
-        # Find seed task IDs from source_task_id or proposed_by.
         seed_ids: set[str] = set()
         if source_task_id and source_task_id in task_by_id:
             seed_ids.add(source_task_id)
@@ -316,8 +458,6 @@ def compute_impact_routing(
                 if t.owner_role == proposed_by:
                     seed_ids.add(t.id)
 
-        # Build adjacency (directed + cowrite bidirectional) with hop distance.
-        # Hop 1 (direct upstream/downstream/cowrite) -> direct; Hop >= 2 -> indirect.
         adj: dict[str, list[tuple[str, str]]] = {}
         for d in deps:
             adj.setdefault(d.upstream_task_id, []).append((d.downstream_task_id, d.kind))
@@ -338,8 +478,6 @@ def compute_impact_routing(
                         indirect_roles.add(role)
                     queue.append((nxt, ndist))
 
-        # Deadline or review_requirement changes without explicit graph edges still
-        # affect roles that share the same expected_artifact.
         if source_task_id and source_task_id in task_by_id:
             src_art = task_by_id[source_task_id].expected_artifact
             if src_art:
@@ -347,7 +485,6 @@ def compute_impact_routing(
                     if t.expected_artifact == src_art:
                         direct_roles.add(t.owner_role)
 
-    # Ensure disjoint sets: direct > indirect > unaffected.
     indirect_roles -= direct_roles
     unaffected_roles = [r for r in all_roles if r not in direct_roles and r not in indirect_roles]
 
@@ -379,7 +516,7 @@ def dispatch_change_notifications(
     change: RqChange,
     channel_name: Optional[str] = None,
 ) -> list[RqNotification]:
-    """Create targeted notifications (immediate / digest / suppressed) and push ONLY direct ones."""
+    """Create targeted notifications (immediate / digest / suppressed) and push ONLY direct non-proposer peers."""
     tasks = db.execute(
         select(RqTask).where(RqTask.workspace_id == workspace_id)
     ).scalars().all()
@@ -390,27 +527,31 @@ def dispatch_change_notifications(
 
     affected = change.affected_map or {}
     created: list[RqNotification] = []
+    human_note = "（重大变更：需对应人类成员在页面显式确认后方可冻结生效）" if change.require_human else "（授权范围内可由角色 Agent 调用 `rq confirm-change` 确认）"
 
     for level, urgency in (("direct", "immediate"), ("indirect", "digest"), ("unaffected", "suppressed")):
         for role in affected.get(level, []):
             agent_name = role_to_agent.get(role)
             ev_id = None
             if level == "direct":
+                already_confirmed = (change.confirmations or {}).get(role, {}).get("decision") == "agree"
                 mention = f"@{agent_name} " if agent_name else ""
                 body = (
                     f"{mention}[RQ1 立即通知 | 变更待确认 #{change.id[:8]}]\n"
                     f"标题：{change.title}（类型：{change.change_type}，提出方：{change.proposed_by}）\n"
                     f"影响说明：{change.summary}\n"
                     f"受影响方：{', '.join(affected.get('direct', []))}；必确认方：{', '.join(change.required_confirmers or [])}\n"
-                    "提示：请暂缓基于旧前提的最终提交，核对影响后调用 `rq confirm` 明确同意或提出异议。"
+                    f"提示：请暂缓基于旧前提的最终提交。{human_note}"
                 )
-                if agent_name:
+                # Do not wake the proposer who already confirmed, and do not wake agents if waiting purely for human click.
+                if agent_name and not already_confirmed:
+                    targets = ["__no_response__"] if change.require_human else [agent_name]
                     ev_id = push_channel_event(
                         db,
                         workspace_id,
                         source="system:rq-notification",
                         content=body,
-                        target_agents=[agent_name],
+                        target_agents=targets,
                         channel_name=channel_name,
                         extra_metadata={"rq_change_id": change.id, "rq_impact_level": "direct"},
                     )
@@ -443,7 +584,16 @@ def try_freeze_baseline_version(
     change: RqChange,
     channel_name: Optional[str] = None,
 ) -> Optional[RqBaselineVersion]:
-    """If all required confirmers agreed, freeze a new baseline version and notify direct roles."""
+    """Idempotently freeze a new baseline version ONCE when all required confirmers agree."""
+    # Hard idempotency guard: NEVER freeze the same change twice!
+    if change.status == "confirmed" or change.effective_version is not None:
+        return db.execute(
+            select(RqBaselineVersion).where(
+                RqBaselineVersion.workspace_id == workspace_id,
+                RqBaselineVersion.change_id == change.id,
+            ).limit(1)
+        ).scalar_one_or_none()
+
     required = list(change.required_confirmers or [])
     confirmations = dict(change.confirmations or {})
 
@@ -454,7 +604,6 @@ def try_freeze_baseline_version(
         if not rec or rec.get("decision") != "agree":
             return None
 
-    # All required confirmers agreed -> assign next version_no.
     max_ver = db.execute(
         select(func.max(RqBaselineVersion.version_no)).where(RqBaselineVersion.workspace_id == workspace_id)
     ).scalar() or 0
@@ -464,7 +613,6 @@ def try_freeze_baseline_version(
     change.effective_version = next_ver
     change.confirmed_at = _now()
 
-    # Capture compact baseline snapshot.
     tasks = db.execute(select(RqTask).where(RqTask.workspace_id == workspace_id)).scalars().all()
     must_share = db.execute(
         select(RqContext).where(
@@ -491,7 +639,6 @@ def try_freeze_baseline_version(
     db.add(bv)
     db.flush()
 
-    # Notify direct agents that the new baseline version is now frozen and effective.
     role_to_agent = {t.owner_role: t.agent_name for t in tasks if t.owner_role and t.agent_name}
     direct_agents = [role_to_agent[r] for r in (change.affected_map or {}).get("direct", []) if role_to_agent.get(r)]
     if direct_agents:
@@ -503,7 +650,7 @@ def try_freeze_baseline_version(
             content=(
                 f"{mentions} [RQ1 基准版本已冻结 v{next_ver}]\n"
                 f"变更「{change.title}」已获全部必确认方（{', '.join(required)}）确认生效。\n"
-                f"请各方统一按基准版本 v{next_ver} 推进后续协作。"
+                f"请各方统一按基准版本 v{next_ver} 推进后续协作（无需重复回复确认）。"
             ),
             target_agents=direct_agents,
             channel_name=channel_name,
@@ -565,6 +712,89 @@ def broadcast_confirmation_sync(
         channel_name=channel_name,
         extra_metadata={"rq_sync_kind": tag, "rq_decision": decision, **(extra_metadata or {})},
     )
+
+
+# ---------------------------------------------------------------------------
+# RQ2 Conflict Hold / Suspend & Human Ruling Resume (Stops Circular Chatter!)
+# ---------------------------------------------------------------------------
+
+def hold_tasks_for_conflict(
+    db: Session,
+    workspace_id: str,
+    conflict: RqConflict,
+    reason: str,
+    channel_name: Optional[str] = None,
+) -> list[str]:
+    """Suspend tasks involved in an escalated conflict awaiting human ruling; do NOT wake agents."""
+    tasks = db.execute(select(RqTask).where(RqTask.workspace_id == workspace_id)).scalars().all()
+    held_roles: list[str] = []
+    for t in tasks:
+        if t.owner_role in (conflict.involved_roles or []):
+            t.status = "blocked"
+            t.hold_reason = reason
+            t.held_by_id = conflict.id
+            t.updated_at = _now()
+            held_roles.append(t.owner_role)
+    db.flush()
+
+    # Post ONE silent notice for human visibility without waking the suspended agents.
+    push_channel_event(
+        db,
+        workspace_id,
+        source="system:rq-conflict-hold",
+        content=(
+            f"[RQ2 冲突升级待用户裁决 · 相关动作已挂起 | #{conflict.id[:8]}]\n"
+            f"冲突：{conflict.title}\n"
+            f"挂起角色：{', '.join(held_roles) or ', '.join(conflict.involved_roles or [])}\n"
+            f"原因：{reason}\n"
+            "涉事 Agent 已暂停依赖该决定的动作，请在「协调事项」页面输入或确认最终裁决，生效后系统将自动恢复执行。"
+        ),
+        target_agents=["__no_response__"],
+        channel_name=channel_name,
+        extra_metadata={"rq_conflict_id": conflict.id, "rq_hold": True},
+    )
+    return held_roles
+
+
+def release_tasks_for_conflict(
+    db: Session,
+    workspace_id: str,
+    conflict: RqConflict,
+    ruling_summary: str,
+    decided_by: str,
+    channel_name: Optional[str] = None,
+) -> list[str]:
+    """Unblock tasks suspended by a conflict once the human ruling takes effect and wake involved agents."""
+    tasks = db.execute(select(RqTask).where(RqTask.workspace_id == workspace_id)).scalars().all()
+    resumed_agents: list[str] = []
+    for t in tasks:
+        if t.held_by_id == conflict.id or (t.status == "blocked" and t.owner_role in (conflict.involved_roles or [])):
+            t.status = "in_progress"
+            t.hold_reason = None
+            t.held_by_id = None
+            t.updated_at = _now()
+            if t.agent_name:
+                resumed_agents.append(t.agent_name)
+    db.flush()
+
+    if resumed_agents:
+        mentions = " ".join(f"@{a}" for a in dict.fromkeys(resumed_agents))
+        push_channel_event(
+            db,
+            workspace_id,
+            source="system:rq-conflict-ruling",
+            content=(
+                f"{mentions} [RQ2 用户裁决已生效 · 恢复执行 | #{conflict.id[:8]}]\n"
+                f"冲突：{conflict.title}\n"
+                f"裁决人：{decided_by}\n"
+                f"最终裁决：{ruling_summary}\n"
+                "挂起已解除，请涉事角色严格按上述最终裁决继续执行后续调整。"
+            ),
+            target_agents=resumed_agents,
+            channel_name=channel_name,
+            extra_metadata={"rq_conflict_id": conflict.id, "rq_resumed": True},
+        )
+    return resumed_agents
 
 
 # ---------------------------------------------------------------------------

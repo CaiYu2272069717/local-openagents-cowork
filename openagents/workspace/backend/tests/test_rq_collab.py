@@ -174,15 +174,25 @@ def test_rq1_s2_dependency_routing_compound_change_and_baseline_freeze(client, d
     assert c_data.json()["data"]["frozen_baseline"]["version_no"] == 1
 
     # Verify targeted cross-role confirmation sync messages went ONLY to direct peers, NEVER to logistics!
+    # Note: finance's confirm emits a sync message (pending), while data's final confirm emits the frozen baseline message (no double spam!).
     sync_evs = [
         ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
         if (ev.metadata_ or {}).get("rq_sync_kind") == "RQ1 变更确认同步"
     ]
-    assert len(sync_evs) == 2
+    assert len(sync_evs) == 1
     for ev in sync_evs:
         targets = (ev.metadata_ or {}).get("target_agents") or []
         assert "logistics-agent" not in targets
         assert ev.source.replace("openagents:", "") not in targets
+
+    # Re-confirming an already confirmed change as human or agent MUST be idempotent and NEVER create v2!
+    c_dup = client.post(f"/v1/rq/changes/{change_id}/confirm", headers=headers, json={
+        "network": ws_id, "role": "pmo", "actor_type": "human", "decision": "agree",
+    })
+    assert c_dup.json()["data"]["already_confirmed"] is True
+    assert c_dup.json()["data"]["change"]["effective_version"] == 1
+    snap = client.get(f"/v1/rq/snapshot?network={ws_id}", headers=headers).json()["data"]
+    assert len(snap["baseline_versions"]) == 1
 
 
 def test_rq2_s3_s4_conflict_coordination_and_s5_local_rework_and_cas(client, db, monkeypatch):
@@ -274,3 +284,107 @@ def test_rq2_s3_s4_conflict_coordination_and_s5_local_rework_and_cas(client, db,
     assert m["rq2"]["resolved_conflicts"] == 1
     assert m["rq2"]["localized_rework_plans"] == 1
     assert m["rq2"]["verified_reworks"] == 1
+
+
+def test_s1_dependency_driven_context_routing_and_auto_cowrite(client, db, monkeypatch):
+    ws_id, headers = _setup_workspace(client, monkeypatch)
+
+    def upsert(key, role, agent, artifact=None):
+        res = client.post("/v1/rq/tasks", headers=headers, json={
+            "network": ws_id, "task_key": key, "title": key,
+            "owner_role": role, "agent_name": agent,
+            "expected_artifact": artifact, "notify_coordinator": False,
+        })
+        return res.json()["data"]
+
+    t_data = upsert("data-t", "data", "data-agent")["task"]["id"]
+    t_fin = upsert("fin-t", "finance", "finance-agent", artifact="board.pptx")["task"]["id"]
+    pmo_res = upsert("pmo-t", "pmo", "pmo-agent", artifact="board.pptx")
+    # Shared expected_artifact auto-infers a cowrite dependency between finance and pmo!
+    assert len(pmo_res["inferred_dependencies"]) == 1
+    assert pmo_res["inferred_dependencies"][0]["kind"] == "cowrite"
+    upsert("log-t", "logistics", "logistics-agent")
+
+    # Explicit data -> finance edge (pmo is hop-2 via cowrite, logistics is unrelated).
+    client.post("/v1/rq/dependencies", headers=headers, json={
+        "network": ws_id, "upstream_task_id": t_data, "downstream_task_id": t_fin, "kind": "data",
+    })
+
+    # Data publishes must_share WITHOUT specifying allowed_roles -> routed strictly by dependency graph!
+    r_ctx = client.post("/v1/rq/contexts", headers=headers, json={
+        "network": ws_id, "layer": "must_share", "title": "抽样冻结结论",
+        "owner_role": "data", "owner_agent": "data-agent",
+        "conclusion": "M-407需先冻结后审定", "applicability": "采购审定",
+    })
+    d = r_ctx.json()["data"]
+    assert d["routing"]["routed_by"] == "dependency_graph"
+    assert d["routing"]["direct_roles"] == ["finance"]
+    assert d["routing"]["indirect_roles"] == ["pmo"]
+    assert d["routing"]["unaffected_roles"] == ["logistics"]
+    assert d["notified_agents"] == ["finance-agent"]
+
+    # Logistics must receive ZERO channel messages.
+    for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all():
+        assert "logistics-agent" not in ((ev.metadata_ or {}).get("target_agents") or [])
+
+
+def test_conflict_specialist_proposal_hold_on_escalation_human_resume_and_coord_dedup(client, db, monkeypatch):
+    ws_id, headers = _setup_workspace(client, monkeypatch)
+
+    # Back-to-back task updates trigger coordinator ONLY ONCE within cooldown (anti-spam!).
+    client.post("/v1/rq/tasks", headers=headers, json={
+        "network": ws_id, "task_key": "pmo-t", "title": "架构", "owner_role": "pmo", "agent_name": "pmo-agent",
+    })
+    client.post("/v1/rq/tasks", headers=headers, json={
+        "network": ws_id, "task_key": "fin-t", "title": "合规", "owner_role": "finance", "agent_name": "finance-agent",
+    })
+    coord_pings = [
+        ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
+        if ev.source == "system:rq-coordinator-trigger"
+    ]
+    assert len(coord_pings) == 1
+
+    # Open conflict; specialist `pmo` directly proposes a resolution (not just coordinator!).
+    cf_id = client.post("/v1/rq/conflicts", headers=headers, json={
+        "network": ws_id, "conflict_type": "plan", "title": "部署方式分歧",
+        "summary": "云端 vs 本地", "involved_roles": ["pmo", "finance"],
+    }).json()["data"]["conflict"]["id"]
+
+    r_prop = client.post(f"/v1/rq/conflicts/{cf_id}/propose", headers=headers, json={
+        "network": ws_id, "proposed_by": "pmo", "resolution_summary": "PMO提议采用混合云方案",
+    })
+    cf_prop = r_prop.json()["data"]["conflict"]
+    assert cf_prop["proposed_by"] == "pmo"
+    assert cf_prop["confirmations"]["pmo"]["decision"] == "agree"
+
+    # Finance objects -> escalates to human AND suspends BOTH tasks (blocked) without waking agents!
+    r_obj = client.post(f"/v1/rq/conflicts/{cf_id}/confirm", headers=headers, json={
+        "network": ws_id, "role": "finance", "decision": "object", "comment": "需管理层拍板成本",
+    })
+    assert r_obj.json()["data"]["conflict"]["status"] == "escalated"
+
+    snap_held = client.get(f"/v1/rq/snapshot?network={ws_id}", headers=headers).json()["data"]
+    by_role = {t["owner_role"]: t for t in snap_held["tasks"]}
+    assert by_role["pmo"]["status"] == "blocked" and by_role["pmo"]["held_by_id"] == cf_id
+    assert by_role["finance"]["status"] == "blocked" and by_role["finance"]["held_by_id"] == cf_id
+
+    hold_evs = [
+        ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
+        if ev.source == "system:rq-conflict-hold"
+    ]
+    assert len(hold_evs) == 1
+    assert (hold_evs[0].metadata_ or {}).get("target_agents") == ["__no_response__"]
+
+    # Human issues explicit ruling -> conflict resolves, tasks resume (in_progress), and agents are woken ONCE!
+    r_rule = client.post(f"/v1/rq/conflicts/{cf_id}/human-decide", headers=headers, json={
+        "network": ws_id, "decided_by": "pmo@local.test",
+        "ruling_summary": "管理层裁决：核心库本地部署、分析服务云端弹性部署",
+    })
+    assert r_rule.json()["data"]["conflict"]["status"] == "resolved"
+    assert set(r_rule.json()["data"]["resumed_agents"]) == {"pmo-agent", "finance-agent"}
+
+    snap_resumed = client.get(f"/v1/rq/snapshot?network={ws_id}", headers=headers).json()["data"]
+    by_role2 = {t["owner_role"]: t for t in snap_resumed["tasks"]}
+    assert by_role2["pmo"]["status"] == "in_progress" and by_role2["pmo"]["hold_reason"] is None
+    assert by_role2["finance"]["status"] == "in_progress" and by_role2["finance"]["hold_reason"] is None
+

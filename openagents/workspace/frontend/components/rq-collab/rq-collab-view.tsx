@@ -32,6 +32,8 @@ interface RqTaskItem {
   expected_artifact?: string | null;
   plan_summary: string;
   status: string;
+  hold_reason?: string | null;
+  held_by_id?: string | null;
   version: number;
   updated_at?: string | null;
 }
@@ -67,9 +69,10 @@ interface RqChangeItem {
   urgency: string;
   status: string;
   required_confirmers: string[];
-  confirmations: Record<string, { decision: string; actor?: string; comment?: string; at?: string }>;
+  confirmations: Record<string, { decision: string; actor?: string; actor_type?: string; comment?: string; at?: string }>;
   affected_map: { direct?: string[]; indirect?: string[]; unaffected?: string[] };
   effective_version?: number | null;
+  require_human?: boolean;
   created_at?: string | null;
 }
 
@@ -103,8 +106,9 @@ interface RqConflictItem {
   status: string;
   positions: Record<string, { constraint?: string; negotiable?: string; cost?: string }>;
   resolution_summary?: string | null;
+  proposed_by?: string | null;
   required_confirmers: string[];
-  confirmations: Record<string, { decision: string; actor?: string; comment?: string }>;
+  confirmations: Record<string, { decision: string; actor?: string; actor_type?: string; comment?: string }>;
   verification_summary?: string | null;
   created_at?: string | null;
 }
@@ -206,6 +210,7 @@ export function RqCollabView({ section }: { section: RqSection }) {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [rulingDrafts, setRulingDrafts] = React.useState<Record<string, string>>({});
   const [contextFilter, setContextFilter] = React.useState<'all' | 'must_share' | 'subscribable' | 'isolated'>('all');
 
   const refresh = React.useCallback(async () => {
@@ -263,6 +268,26 @@ export function RqCollabView({ section }: { section: RqSection }) {
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : '提交冲突确认失败');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleHumanRuling = async (conflict: RqConflictItem) => {
+    const text = (rulingDrafts[conflict.id] ?? conflict.resolution_summary ?? '').trim();
+    if (!text) {
+      setError('请先填写最终裁决方案内容');
+      return;
+    }
+    setBusyId(conflict.id);
+    try {
+      await workspaceApi.rqPost(`conflicts/${conflict.id}/human-decide`, {
+        decided_by: currentUser?.id || viewerRole || 'human',
+        ruling_summary: text,
+      });
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '提交用户裁决失败');
     } finally {
       setBusyId(null);
     }
@@ -356,6 +381,11 @@ export function RqCollabView({ section }: { section: RqSection }) {
                           截止时间：{t.deadline}
                         </div>
                       )}
+                      {t.hold_reason && (
+                        <div className="rounded border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+                          已挂起等待裁决：{t.hold_reason}
+                        </div>
+                      )}
                       {t.plan_summary && (
                         <p className="text-xs text-foreground/90 leading-relaxed">{t.plan_summary}</p>
                       )}
@@ -420,16 +450,24 @@ export function RqCollabView({ section }: { section: RqSection }) {
               ) : (
                 <div className="space-y-3">
                   {snapshot.changes.map((c) => {
-                    const confCount = Object.values(c.confirmations || {}).filter((x) => x.decision === 'agree').length;
+                    const confEntries = Object.entries(c.confirmations || {});
+                    const confCount = confEntries.filter(([, x]) => x.decision === 'agree').length;
                     const reqTotal = c.required_confirmers.length;
+                    const isRequiredForMe = !viewerRole ? false : c.required_confirmers.includes(viewerRole);
+                    const myConf = viewerRole ? (c.confirmations || {})[viewerRole] : undefined;
+                    const alreadyAgreedByMe = myConf?.decision === 'agree';
+                    const canHumanAct = c.status !== 'confirmed' && Boolean(viewerRole) && isRequiredForMe && !alreadyAgreedByMe;
                     return (
                       <div key={c.id} className="rounded-lg border bg-card p-4 space-y-2.5">
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
-                            <div className="font-medium text-sm flex items-center gap-2">
+                            <div className="font-medium text-sm flex flex-wrap items-center gap-2">
                               {c.title}
                               <Badge variant="outline" className="text-[11px]">{labelOf(KIND_LABELS, c.change_type)}</Badge>
-                              {c.effective_version ? <Badge className="text-[11px]">已冻结 v{c.effective_version}</Badge> : null}
+                              <Badge variant={c.require_human ? 'destructive' : 'secondary'} className="text-[11px]">
+                                {c.require_human ? '需人类确认' : '授权内 Agent 可确认'}
+                              </Badge>
+                              {c.effective_version ? <Badge className="text-[11px]">已冻结 v{c.effective_version}（锁定）</Badge> : null}
                             </div>
                             <p className="text-xs text-muted-foreground mt-1">{c.summary}</p>
                           </div>
@@ -448,7 +486,16 @@ export function RqCollabView({ section }: { section: RqSection }) {
                             无关方（已抑制打扰）：{(c.affected_map.unaffected || []).join('、') || '无'}
                           </span>
                         </div>
-                        {c.status !== 'confirmed' && viewerRole && (
+                        {confEntries.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {confEntries.map(([role, rec]) => (
+                              <Badge key={role} variant={rec.decision === 'agree' ? 'outline' : 'destructive'} className="text-[10px] font-normal">
+                                {role}（{rec.actor_type === 'human' ? '人类' : 'Agent'}·{rec.decision === 'agree' ? '已同意' : '有异议'}）
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {canHumanAct ? (
                           <div className="flex items-center gap-2 pt-1">
                             <Button
                               size="sm"
@@ -467,6 +514,16 @@ export function RqCollabView({ section }: { section: RqSection }) {
                             >
                               提出异议
                             </Button>
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-muted-foreground">
+                            {c.status === 'confirmed'
+                              ? `已冻结为基准版本 v${c.effective_version}，无需再次确认。`
+                              : alreadyAgreedByMe
+                                ? `角色 ${viewerRole} 已确认（${myConf?.actor_type === 'human' ? '人类' : 'Agent'}），等待其余必确认方完成。`
+                                : !isRequiredForMe
+                                  ? '当前角色不在必确认责任人名单中，无需操作。'
+                                  : null}
                           </div>
                         )}
                       </div>
@@ -488,15 +545,23 @@ export function RqCollabView({ section }: { section: RqSection }) {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {snapshot.conflicts.map((cf) => (
+                  {snapshot.conflicts.map((cf) => {
+                    const confEntries = Object.entries(cf.confirmations || {});
+                    const myConf = viewerRole ? (cf.confirmations || {})[viewerRole] : undefined;
+                    const alreadyAgreedByMe = myConf?.decision === 'agree';
+                    const isRequiredForMe = Boolean(viewerRole && (cf.required_confirmers || cf.involved_roles).includes(viewerRole));
+                    return (
                     <div key={cf.id} className="rounded-lg border bg-card p-4 space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <div className="font-medium text-sm flex items-center gap-2">
+                          <div className="font-medium text-sm flex flex-wrap items-center gap-2">
                             {cf.title}
                             <Badge variant="outline" className="text-[11px]">
                               {cf.conflict_type === 'plan' ? 'S3 计划冲突' : 'S4 成果冲突'}
                             </Badge>
+                            {cf.proposed_by && (
+                              <Badge variant="secondary" className="text-[10px]">方案提出方：{cf.proposed_by}</Badge>
+                            )}
                           </div>
                           <p className="text-xs text-muted-foreground mt-1">{cf.summary}</p>
                         </div>
@@ -522,7 +587,35 @@ export function RqCollabView({ section }: { section: RqSection }) {
                           {cf.resolution_summary}
                         </div>
                       )}
-                      {cf.status !== 'resolved' && viewerRole && (
+                      {confEntries.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {confEntries.map(([role, rec]) => (
+                            <Badge key={role} variant={rec.decision === 'agree' ? 'outline' : 'destructive'} className="text-[10px] font-normal">
+                              {role}（{rec.actor_type === 'human' ? '人类' : 'Agent'}·{rec.decision === 'agree' ? '已同意' : '有异议'}）
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                      {cf.status === 'escalated' ? (
+                        <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 space-y-2">
+                          <div className="text-xs font-medium text-destructive">
+                            等待用户裁决（涉事 Agent 已自动挂起，避免反复争论）
+                          </div>
+                          <textarea
+                            className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs min-h-[60px]"
+                            placeholder="输入你的最终取舍方案，生效后系统将自动解除挂起并通知相关 Agent 继续执行..."
+                            value={rulingDrafts[cf.id] ?? cf.resolution_summary ?? ''}
+                            onChange={(e) => setRulingDrafts((prev) => ({ ...prev, [cf.id]: e.target.value }))}
+                          />
+                          <Button
+                            size="sm"
+                            disabled={busyId === cf.id}
+                            onClick={() => void handleHumanRuling(cf)}
+                          >
+                            生效用户裁决并恢复 Agent 执行
+                          </Button>
+                        </div>
+                      ) : cf.status !== 'resolved' && isRequiredForMe && !alreadyAgreedByMe ? (
                         <div className="flex items-center gap-2">
                           <Button
                             size="sm"
@@ -537,12 +630,20 @@ export function RqCollabView({ section }: { section: RqSection }) {
                             disabled={busyId === cf.id}
                             onClick={() => void handleConfirmConflict(cf.id, 'object')}
                           >
-                            提出异议
+                            提出异议（升级人工并挂起）
                           </Button>
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-muted-foreground">
+                          {cf.status === 'resolved'
+                            ? '冲突已解决并闭环，无需重复操作。'
+                            : alreadyAgreedByMe
+                              ? `角色 ${viewerRole} 已确认方案，等待其余相关方确认。`
+                              : null}
                         </div>
                       )}
                     </div>
-                  ))}
+                  );})}
                 </div>
               )}
             </section>

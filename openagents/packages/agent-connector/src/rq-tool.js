@@ -130,7 +130,7 @@ async function main() {
     case 'propose-resolution':
       if (!id) throw new Error('Missing --id <conflict_id>');
       url = `${endpoint}/v1/rq/conflicts/${encodeURIComponent(id)}/propose`;
-      body = { ...body, network };
+      body = { proposed_by: role || 'coordinator', ...body, network };
       break;
     case 'confirm-conflict':
       if (!id) throw new Error('Missing --id <conflict_id>');

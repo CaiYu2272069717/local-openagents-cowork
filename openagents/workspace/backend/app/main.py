@@ -467,6 +467,16 @@ async def lifespan(app: FastAPI):
             from app import models  # noqa: F401 — ensure all models are registered
             from app import models_rq  # noqa: F401 — ensure RQ1/RQ2 tables are registered
             Base.metadata.create_all(bind=engine)
+            # Idempotent additive columns for existing local SQLite DBs.
+            with engine.begin() as conn:
+                for tbl, col, ddl in (
+                    ("rq_tasks", "hold_reason", "TEXT"),
+                    ("rq_tasks", "held_by_id", "TEXT"),
+                    ("rq_conflicts", "proposed_by", "TEXT"),
+                ):
+                    cols = {r[1] for r in conn.execute(text(f"PRAGMA table_info({tbl})")).fetchall()}
+                    if cols and col not in cols:
+                        conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {ddl}"))
             logger.info("SQLite: auto-created tables")
     except Exception as e:
         logger.error("LIFESPAN: database import failed: %s", e)

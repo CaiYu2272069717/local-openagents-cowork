@@ -56,6 +56,8 @@ def _ser_task(t: RqTask) -> dict[str, Any]:
         "expected_artifact": t.expected_artifact,
         "plan_summary": t.plan_summary or "",
         "status": t.status,
+        "hold_reason": t.hold_reason,
+        "held_by_id": t.held_by_id,
         "version": t.version,
         "created_at": t.created_at.isoformat() if t.created_at else None,
         "updated_at": t.updated_at.isoformat() if t.updated_at else None,
@@ -143,6 +145,7 @@ def _ser_conflict(c: RqConflict) -> dict[str, Any]:
         "status": c.status,
         "positions": c.positions or {},
         "resolution_summary": c.resolution_summary,
+        "proposed_by": c.proposed_by,
         "required_confirmers": c.required_confirmers or [],
         "confirmations": c.confirmations or {},
         "verification_summary": c.verification_summary,
@@ -282,8 +285,16 @@ class ConflictRespondReq(BaseModel):
 class ConflictProposeReq(BaseModel):
     network: str
     resolution_summary: str
+    proposed_by: str = "coordinator"
     required_confirmers: list[str] = Field(default_factory=list)
     escalate_to_human: bool = False
+    channel_name: Optional[str] = None
+
+
+class ConflictHumanDecideReq(BaseModel):
+    network: str
+    decided_by: str
+    ruling_summary: str
     channel_name: Optional[str] = None
 
 
@@ -431,6 +442,7 @@ def upsert_rq_task(
         action = "created"
 
     db.flush()
+    inferred_deps = eng.auto_infer_cowrite_dependencies(db, ws_id, task)
     if body.notify_coordinator:
         eng.ping_coordinator(
             db,
@@ -440,7 +452,11 @@ def upsert_rq_task(
         )
     db.commit()
     db.refresh(task)
-    return success_response({"action": action, "task": _ser_task(task)})
+    return success_response({
+        "action": action,
+        "task": _ser_task(task),
+        "inferred_dependencies": [_ser_dep(d) for d in inferred_deps],
+    })
 
 
 @router.post("/dependencies")
@@ -542,24 +558,28 @@ def publish_rq_context(
     db.flush()
 
     notified_agents: list[str] = []
+    routing_info: dict[str, Any] = {"routed_by": "none", "direct_roles": [], "indirect_roles": [], "unaffected_roles": []}
     if body.layer == "must_share" and sensitivity_check == "passed" and body.notify_peers:
-        # Proactively push must_share summary to authorized peer agents & coordinator.
-        tasks = db.execute(select(RqTask).where(RqTask.workspace_id == ws_id)).scalars().all()
-        for t in tasks:
-            if t.owner_role == body.owner_role or not t.agent_name:
-                continue
-            if allowed_roles and t.owner_role not in allowed_roles:
-                continue
-            notified_agents.append(t.agent_name)
+        # S1 Dependency-driven routing: route strictly along task dependency graph, suppressing unrelated roles.
+        routing_info = eng.resolve_context_recipients(
+            db,
+            ws_id,
+            owner_role=body.owner_role,
+            allowed_roles=allowed_roles,
+        )
+        notified_agents = routing_info["direct_agents"]
+        role_to_agent = routing_info["role_to_agent"]
+        ev_id = None
         if notified_agents:
             mentions = " ".join(f"@{a}" for a in dict.fromkeys(notified_agents))
             constraints_txt = "；".join(body.constraints) if body.constraints else "无额外硬约束"
-            eng.push_channel_event(
+            route_label = "按任务依赖定向共享" if routing_info["routed_by"] == "dependency_graph" else "共享摘要同步"
+            ev_id = eng.push_channel_event(
                 db,
                 ws_id,
                 source=f"openagents:{body.owner_agent}" if body.owner_agent else f"role:{body.owner_role}",
                 content=(
-                    f"{mentions} [RQ1 必须共享摘要 | 来源：{body.owner_role}]\n"
+                    f"{mentions} [RQ1 必须共享摘要·{route_label} | 来源：{body.owner_role}]\n"
                     f"标题：{body.title}\n"
                     f"结论：{body.conclusion}\n"
                     f"适用范围：{body.applicability or '本项目相关任务'}\n"
@@ -567,13 +587,34 @@ def publish_rq_context(
                     f"来源编号：{body.source_ref or '无'}"
                 ),
                 target_agents=notified_agents,
-                extra_metadata={"rq_context_id": ctx.id, "rq_layer": "must_share"},
+                extra_metadata={
+                    "rq_context_id": ctx.id,
+                    "rq_layer": "must_share",
+                    "rq_routed_by": routing_info["routed_by"],
+                },
             )
+        # Record targeted / digest / suppressed notification audit rows for S1 metrics.
+        for level, urgency, r_list in (
+            ("direct", "immediate", routing_info["direct_roles"]),
+            ("indirect", "digest", routing_info["indirect_roles"]),
+            ("unaffected", "suppressed", routing_info["unaffected_roles"]),
+        ):
+            for r in r_list:
+                db.add(RqNotification(
+                    workspace_id=ws_id,
+                    target_role=r,
+                    target_agent=role_to_agent.get(r),
+                    impact_level=level,
+                    urgency=urgency,
+                    title=f"{'【依赖共享】' if level == 'direct' else '【间接摘要】' if level == 'indirect' else '【无关抑制】'}{body.title}",
+                    content=body.conclusion if level != "unaffected" else f"与角色 {body.owner_role} 无任务依赖，已抑制推送。",
+                    channel_event_id=ev_id if level == "direct" else None,
+                ))
         eng.ping_coordinator(
             db,
             ws_id,
             trigger_kind="context.must_share",
-            summary=f"角色 {body.owner_role} 发布了必须共享摘要「{body.title}」：{body.conclusion}",
+            summary=f"角色 {body.owner_role} 发布了必须共享摘要「{body.title}」（路由：{routing_info['routed_by']}，直推：{', '.join(routing_info['direct_roles']) or '无'}）：{body.conclusion}",
         )
 
     db.commit()
@@ -588,6 +629,12 @@ def publish_rq_context(
     return success_response({
         "context": eng.serialize_context(ctx, body.owner_role),
         "notified_agents": notified_agents,
+        "routing": {
+            "routed_by": routing_info["routed_by"],
+            "direct_roles": routing_info["direct_roles"],
+            "indirect_roles": routing_info["indirect_roles"],
+            "unaffected_roles": routing_info["unaffected_roles"],
+        },
     })
 
 
@@ -724,12 +771,33 @@ def confirm_rq_change(
     ).scalar_one_or_none()
     if not change:
         return json_response(ResponseCode.NOT_FOUND, "Change not found")
+    # Hard idempotency guard: already confirmed & frozen changes NEVER freeze again!
+    if change.status == "confirmed" or change.effective_version is not None:
+        existing_bv = db.execute(
+            select(RqBaselineVersion).where(
+                RqBaselineVersion.workspace_id == ws_id,
+                RqBaselineVersion.change_id == change.id,
+            ).limit(1)
+        ).scalar_one_or_none()
+        return success_response({
+            "change": _ser_change(change),
+            "frozen_baseline": _ser_baseline(existing_bv) if existing_bv else None,
+            "already_confirmed": True,
+        })
     if change.require_human and body.actor_type != "human":
         return json_response(ResponseCode.FORBIDDEN, "This major change requires explicit human confirmation")
     if body.decision not in ("agree", "object"):
         return json_response(ResponseCode.BAD_REQUEST, "decision must be agree or object")
 
     confs = dict(change.confirmations or {})
+    # Avoid duplicate re-broadcast if this exact role already submitted the same decision.
+    prior = confs.get(body.role)
+    if prior and prior.get("decision") == body.decision:
+        return success_response({
+            "change": _ser_change(change),
+            "frozen_baseline": None,
+            "already_confirmed": True,
+        })
     confs[body.role] = {
         "decision": body.decision,
         "actor": body.actor or body.role,
@@ -765,28 +833,31 @@ def confirm_rq_change(
     else:
         frozen_bv = eng.try_freeze_baseline_version(db, ws_id, change)
 
-    peer_roles = list(dict.fromkeys([
-        *(change.required_confirmers or []),
-        *((change.affected_map or {}).get("direct") or []),
-    ]))
-    eng.broadcast_confirmation_sync(
-        db,
-        ws_id,
-        sender_role=body.role,
-        sender_actor=body.actor or body.role,
-        peer_roles=peer_roles,
-        tag="RQ1 变更确认同步",
-        title=change.title,
-        decision=body.decision,
-        comment=body.comment,
-        extra_metadata={"rq_change_id": change.id},
-    )
+    # Emit targeted cross-role sync ONLY if not already broadcast by baseline freeze (prevents double spam!).
+    if frozen_bv is None:
+        peer_roles = list(dict.fromkeys([
+            *(change.required_confirmers or []),
+            *((change.affected_map or {}).get("direct") or []),
+        ]))
+        eng.broadcast_confirmation_sync(
+            db,
+            ws_id,
+            sender_role=body.role,
+            sender_actor=body.actor or body.role,
+            peer_roles=peer_roles,
+            tag="RQ1 变更确认同步",
+            title=change.title,
+            decision=body.decision,
+            comment=body.comment,
+            extra_metadata={"rq_change_id": change.id},
+        )
 
     db.commit()
     db.refresh(change)
     return success_response({
         "change": _ser_change(change),
         "frozen_baseline": _ser_baseline(frozen_bv) if frozen_bv else None,
+        "already_confirmed": False,
     })
 
 
@@ -954,29 +1025,59 @@ def propose_conflict_resolution(
         return json_response(ResponseCode.NOT_FOUND, "Conflict not found")
 
     conflict.resolution_summary = body.resolution_summary
+    conflict.proposed_by = body.proposed_by
     if body.required_confirmers:
         conflict.required_confirmers = list(dict.fromkeys(body.required_confirmers))
-    conflict.status = "escalated" if body.escalate_to_human else "proposed"
 
-    tasks = db.execute(select(RqTask).where(RqTask.workspace_id == ws_id)).scalars().all()
-    role_to_agent = {t.owner_role: t.agent_name for t in tasks if t.owner_role and t.agent_name}
-    target_agents = [role_to_agent[r] for r in (conflict.required_confirmers or conflict.involved_roles) if role_to_agent.get(r)]
-    if target_agents and not body.escalate_to_human:
-        mentions = " ".join(f"@{a}" for a in dict.fromkeys(target_agents))
-        eng.push_channel_event(
+    # Any involved specialist role who proposes a resolution automatically agrees to its own proposal.
+    confs = dict(conflict.confirmations or {})
+    if body.proposed_by and body.proposed_by in (conflict.involved_roles or []):
+        confs[body.proposed_by] = {
+            "decision": "agree",
+            "actor": body.proposed_by,
+            "actor_type": "agent",
+            "comment": "方案提出方默认同意",
+            "at": _now().isoformat(),
+        }
+        conflict.confirmations = confs
+
+    if body.escalate_to_human:
+        conflict.status = "escalated"
+        eng.hold_tasks_for_conflict(
             db,
             ws_id,
-            source="openagents:coordinator",
-            content=(
-                f"{mentions} [RQ2 冲突协调方案待确认 | #{conflict.id[:8]}]\n"
-                f"冲突：{conflict.title}\n"
-                f"兼容方案：{body.resolution_summary}\n"
-                "请各方确认是否同意按此方案调整（调用 `rq confirm-conflict`）。"
-            ),
-            target_agents=target_agents,
+            conflict,
+            reason=f"冲突「{conflict.title}」需用户裁决方案：{body.resolution_summary}",
             channel_name=body.channel_name,
-            extra_metadata={"rq_conflict_id": conflict.id},
         )
+    else:
+        conflict.status = "proposed"
+        tasks = db.execute(select(RqTask).where(RqTask.workspace_id == ws_id)).scalars().all()
+        role_to_agent = {t.owner_role: t.agent_name for t in tasks if t.owner_role and t.agent_name}
+        # Only notify involved/required roles who have NOT yet confirmed this proposal.
+        pending_roles = [
+            r for r in (conflict.required_confirmers or conflict.involved_roles or [])
+            if r != body.proposed_by and (confs.get(r) or {}).get("decision") != "agree"
+        ]
+        target_agents = [role_to_agent[r] for r in pending_roles if role_to_agent.get(r)]
+        proposer_agent = role_to_agent.get(body.proposed_by)
+        source = f"openagents:{proposer_agent}" if proposer_agent else f"openagents:{body.proposed_by or 'coordinator'}"
+        if target_agents:
+            mentions = " ".join(f"@{a}" for a in dict.fromkeys(target_agents))
+            eng.push_channel_event(
+                db,
+                ws_id,
+                source=source,
+                content=(
+                    f"{mentions} [RQ2 冲突协调方案待确认 | 提出方：{body.proposed_by} | #{conflict.id[:8]}]\n"
+                    f"冲突：{conflict.title}\n"
+                    f"兼容方案：{body.resolution_summary}\n"
+                    "请尚未确认的相关方调用 `rq confirm-conflict` 同意或提出异议（若需人工取舍，将自动挂起等待用户决定）。"
+                ),
+                target_agents=target_agents,
+                channel_name=body.channel_name,
+                extra_metadata={"rq_conflict_id": conflict.id},
+            )
 
     db.commit()
     db.refresh(conflict)
@@ -991,7 +1092,7 @@ def confirm_rq_conflict(
     authorization: Optional[str] = Header(None),
     db: Session = Depends(get_db),
 ):
-    """Confirm or object to a proposed conflict resolution."""
+    """Confirm or object to a proposed conflict resolution (idempotent; escalations suspend tasks)."""
     ws, err = _auth_workspace(db, body.network, x_workspace_token, authorization)
     if err:
         return err
@@ -1002,8 +1103,15 @@ def confirm_rq_conflict(
     ).scalar_one_or_none()
     if not conflict:
         return json_response(ResponseCode.NOT_FOUND, "Conflict not found")
+    # Idempotency guard: already resolved conflicts never re-fire messages!
+    if conflict.status == "resolved":
+        return success_response({"conflict": _ser_conflict(conflict), "already_resolved": True})
 
     confs = dict(conflict.confirmations or {})
+    prior = confs.get(body.role)
+    if prior and prior.get("decision") == body.decision and conflict.status != "escalated":
+        return success_response({"conflict": _ser_conflict(conflict), "already_confirmed": True})
+
     confs[body.role] = {
         "decision": body.decision,
         "actor": body.actor or body.role,
@@ -1014,28 +1122,103 @@ def confirm_rq_conflict(
     conflict.confirmations = confs
 
     required = conflict.required_confirmers or conflict.involved_roles or []
+    just_escalated = False
+    resumed_from_hold = False
     if body.decision == "object":
         conflict.status = "escalated"
+        just_escalated = True
+        eng.hold_tasks_for_conflict(
+            db,
+            ws_id,
+            conflict,
+            reason=f"角色 {body.role} 提出异议（{body.comment or '无法自动达成一致'}），等待用户裁决",
+        )
+    elif conflict.status == "escalated" and body.actor_type == "human" and body.decision == "agree":
+        # Human explicitly approves an escalated conflict -> resolve and resume held tasks!
+        conflict.status = "resolved"
+        conflict.resolved_at = _now()
+        resumed_from_hold = True
+        eng.release_tasks_for_conflict(
+            db,
+            ws_id,
+            conflict,
+            ruling_summary=body.comment or conflict.resolution_summary or "用户已确认采纳当前协调方案",
+            decided_by=body.actor or body.role,
+        )
     elif required and all((confs.get(r) or {}).get("decision") == "agree" for r in required):
         conflict.status = "resolved"
         conflict.resolved_at = _now()
 
-    eng.broadcast_confirmation_sync(
-        db,
-        ws_id,
-        sender_role=body.role,
-        sender_actor=body.actor or body.role,
-        peer_roles=list(dict.fromkeys([*(conflict.required_confirmers or []), *(conflict.involved_roles or [])])),
-        tag="RQ2 冲突确认同步",
-        title=conflict.title,
-        decision=body.decision,
-        comment=body.comment or (conflict.resolution_summary or ""),
-        extra_metadata={"rq_conflict_id": conflict.id},
-    )
+    # Only broadcast cross-role sync when NOT escalated (escalated tasks are held!) and NOT already broadcast by resume.
+    if not just_escalated and not resumed_from_hold:
+        eng.broadcast_confirmation_sync(
+            db,
+            ws_id,
+            sender_role=body.role,
+            sender_actor=body.actor or body.role,
+            peer_roles=list(dict.fromkeys([*(conflict.required_confirmers or []), *(conflict.involved_roles or [])])),
+            tag="RQ2 冲突确认同步",
+            title=conflict.title,
+            decision=body.decision,
+            comment=body.comment or (conflict.resolution_summary or ""),
+            extra_metadata={"rq_conflict_id": conflict.id},
+        )
 
     db.commit()
     db.refresh(conflict)
-    return success_response({"conflict": _ser_conflict(conflict)})
+    return success_response({"conflict": _ser_conflict(conflict), "already_resolved": False})
+
+
+@router.post("/conflicts/{conflict_id}/human-decide")
+def human_decide_conflict(
+    conflict_id: str,
+    body: ConflictHumanDecideReq,
+    x_workspace_token: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Explicit human ruling for a conflict: resolves it, releases suspended tasks, and notifies agents to resume."""
+    ws, err = _auth_workspace(db, body.network, x_workspace_token, authorization)
+    if err:
+        return err
+    ws_id = str(ws.id)
+
+    conflict = db.execute(
+        select(RqConflict).where(RqConflict.id == conflict_id, RqConflict.workspace_id == ws_id)
+    ).scalar_one_or_none()
+    if not conflict:
+        return json_response(ResponseCode.NOT_FOUND, "Conflict not found")
+    if conflict.status == "resolved":
+        return success_response({"conflict": _ser_conflict(conflict), "already_resolved": True, "resumed_agents": []})
+
+    conflict.resolution_summary = body.ruling_summary
+    conflict.status = "resolved"
+    conflict.resolved_at = _now()
+    confs = dict(conflict.confirmations or {})
+    confs["human_ruling"] = {
+        "decision": "agree",
+        "actor": body.decided_by,
+        "actor_type": "human",
+        "comment": body.ruling_summary,
+        "at": _now().isoformat(),
+    }
+    conflict.confirmations = confs
+
+    resumed_agents = eng.release_tasks_for_conflict(
+        db,
+        ws_id,
+        conflict,
+        ruling_summary=body.ruling_summary,
+        decided_by=body.decided_by,
+        channel_name=body.channel_name,
+    )
+    db.commit()
+    db.refresh(conflict)
+    return success_response({
+        "conflict": _ser_conflict(conflict),
+        "already_resolved": False,
+        "resumed_agents": resumed_agents,
+    })
 
 
 @router.post("/conflicts/{conflict_id}/verify")

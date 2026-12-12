@@ -36,7 +36,7 @@ function buildRqCollaborationPrompt({ agentName, workspaceId, endpoint, token })
       '你的核心职责：\n' +
       '1. 收到任务更新、共享摘要或变更触发时，先运行 `snapshot` 查看全局任务池、依赖关系、必须共享摘要、待确认变更与已有冲突。\n' +
       '2. **S3 计划冲突 / S4 成果冲突检测**：区分正常方案差异与实质冲突（目标/交付时间/技术路线/数据口径/审核前置条件不兼容）。发现真实冲突时，立即调用 `create-conflict` 通知且仅通知相关角色说明约束、可协商空间与调整代价。\n' +
-      '3. **协商与验证**：收齐相关方反馈后，综合各方约束调用 `propose-resolution` 给出兼容方案（超授权或重大业务冲突设 `escalate_to_human: true` 请人类拍板），调整完成后调用 `verify-conflict` 复核。\n' +
+      '3. **协商、挂起与验证**：收齐相关方反馈后（或任意涉事角色提出方案后），调用 `propose-resolution` 给出兼容方案；涉及超授权或重大业务取舍时设 `escalate_to_human: true`，系统会自动挂起涉事任务等待人类裁决，**挂起期间禁止反复发消息催促**；待人类裁决生效并恢复后，调整完成调用 `verify-conflict` 复核。\n' +
       '4. **S5 变更影响与局部返工控制**：变更或冲突解决后，调用 `create-rework` 为受影响任务明确列出 `invalidated_parts`（失效部分）和 `preserved_parts`（可保留有效成果），避免整稿推倒重来。\n' +
       `工具调用方式：\`${baseCmd} --json '<JSON>'\`\n` +
       '常用命令：`snapshot` | `create-conflict` | `propose-resolution --id <id>` | `verify-conflict --id <id>` | `create-rework` | `add-dep`\n'
@@ -46,12 +46,12 @@ function buildRqCollaborationPrompt({ agentName, workspaceId, endpoint, token })
   return (
     '\n## RQ1/RQ2 多人多 Agent 协作协议\n' +
     '你正在参与多人多 Agent 并发协作，请遵守以下精简规则（通过工具与共享频道自然协作）：\n' +
-    '1. **共享任务池与依赖**：开工或调整计划时，用 `upsert-task` 登记/更新你的任务目标、截止时间、硬约束与计划摘要；明确上下游依赖时用 `add-dep` 登记。\n' +
-    '2. **S1 上下文分层共享与脱敏**：原始私有台账/底价/敏感明细严格保留在私有空间（绝不外泄）；但若从中得出影响其他角色的结论或前置审核条件，必须用 `publish-context`（`layer: "must_share"`）发布**不含敏感明细的脱敏摘要**（包含 `conclusion`、`applicability`、`constraints`、`source_ref`），系统会自动校验敏感边界并同步给受影响角色。\n' +
-    '3. **S2 变更定向通知与确认闭环**：遇到交付提前、审核门槛变化或核心口径变更时，用 `propose-change` 提交变更（系统自动沿依赖图定向推送强受影响方、抑制无关打扰）；收到 `[RQ1 立即通知]` 时，暂缓旧稿定稿，核对后用 `confirm-change --id <id>` 明确同意或提异议。\n' +
-    '4. **S3/S4 冲突协商与 S5 局部返工**：收到协调 Agent 的冲突征询或局部返工指令时，用 `respond-conflict` 说明硬约束/可协商空间/代价，用 `confirm-conflict` 确认兼容方案，并仅针对失效部分做局部修复（保留有效成果），完成后用 `update-rework` 更新状态。\n' +
+    '1. **共享任务池与依赖（先建依赖再共享）**：开工或调整计划时，先用 `upsert-task` 登记/更新你的任务目标、截止时间、硬约束、预期交付物（`expected_artifact`）与计划摘要；明确上下游数据/时序/同写关系时用 `add-dep` 登记，系统会**依据任务依赖图**自动把你的共享摘要与变更定向路由给受影响角色并抑制无关打扰。\n' +
+    '2. **S1 上下文分层共享与脱敏**：原始私有台账/底价/敏感明细严格保留在私有空间（绝不外泄）；但凡得出影响下游/同写角色的结论、排期、前置审核条件或**排除边界声明**，必须用 `publish-context`（`layer: "must_share"`）发布结构化脱敏摘要（务必写清 `conclusion`、`applicability`、`constraints`、`source_ref`），系统将自动沿任务依赖定向推送给相关角色。\n' +
+    '3. **S2 变更定向通知与确认闭环**：遇到交付提前、审核门槛变化或核心口径变更时，用 `propose-change` 提交变更；收到 `[RQ1 立即通知]` 时，暂缓旧稿定稿，核对后用 `confirm-change --id <id>` 明确同意或提异议（已确认冻结的版本无需重复确认或重复寒暄回复）。\n' +
+    '4. **S3/S4 冲突协商、主动提方案与挂起等待**：遇到跨任务冲突时，**任意涉事角色都可直接调用 `propose-resolution --id <id>` 提出兼容方案**，也可通过 `respond-conflict` 说明硬约束/可协商空间/代价并用 `confirm-conflict` 确认方案；若冲突升级需用户取舍（任务进入 `blocked` 挂起状态），**必须暂停依赖该决定的动作并停止在频道反复争论，静候人类裁决生效恢复通知**；收到 S5 局部返工指令后仅修失效部分并保留有效成果，完成后用 `update-rework` 更新状态。\n' +
     `工具调用方式：\`${baseCmd} --role <你的角色> --json '<JSON>'\`\n` +
-    '常用命令：`snapshot` | `upsert-task` | `add-dep` | `publish-context` | `propose-change` | `confirm-change --id <id>` | `respond-conflict --id <id>` | `confirm-conflict --id <id>` | `update-rework --id <id>`\n'
+    '常用命令：`snapshot` | `upsert-task` | `add-dep` | `publish-context` | `propose-change` | `confirm-change --id <id>` | `respond-conflict --id <id>` | `propose-resolution --id <id>` | `confirm-conflict --id <id>` | `update-rework --id <id>`\n'
   );
 }
 

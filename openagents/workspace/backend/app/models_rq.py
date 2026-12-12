@@ -43,6 +43,8 @@ class RqTask(Base):
     expected_artifact = Column(Text, nullable=True)        # e.g. "quarterly_governance_board_deck_revised.pptx"
     plan_summary = Column(Text, default="")                # current execution plan summary
     status = Column(Text, default="in_progress")           # not_started | in_progress | blocked | completed
+    hold_reason = Column(Text, nullable=True)              # non-null when suspended awaiting human/conflict ruling
+    held_by_id = Column(Text, nullable=True)               # conflict_id or change_id holding this task
     version = Column(Integer, default=1, nullable=False)   # optimistic concurrency version
     created_at = Column(DateTime(timezone=True), default=_now, server_default=text("NOW()"))
     updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now, server_default=text("NOW()"))
@@ -186,6 +188,7 @@ class RqConflict(Base):
     status = Column(Text, default="detected")              # detected | negotiating | proposed | resolved | dismissed | escalated
     positions = Column(JSONB, default=dict)                # {role: {constraint, negotiable, cost, updated_at}}
     resolution_summary = Column(Text, nullable=True)
+    proposed_by = Column(Text, nullable=True)              # role or coordinator who proposed the resolution
     required_confirmers = Column(JSONB, default=list)      # list[role]
     confirmations = Column(JSONB, default=dict)            # {role: {decision, actor, comment, at}}
     verification_summary = Column(Text, nullable=True)
