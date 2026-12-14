@@ -9,12 +9,13 @@ function speaker(msg) {
 }
 
 /** A bounded, chronological transcript. Old chat is evidence, not a new task. */
-function buildThreadHistory(messages, channel, current, includedTextIds) {
+function buildThreadHistory(messages, channel, current, includedTextIds, excludeIds = null) {
   const seen = new Set([current.messageId].filter(Boolean));
   const cutoff = Date.parse(current.createdAt || '');
   const eligible = (messages || []).filter((msg) => {
     if (msg.sessionId !== channel || (msg.messageType || 'chat') !== 'chat') return false;
     if (msg.messageId && seen.has(msg.messageId)) return false;
+    if (excludeIds && msg.messageId && excludeIds.has(msg.messageId)) return false;
     if (msg.messageId) seen.add(msg.messageId);
     if (Number.isFinite(cutoff) && Date.parse(msg.createdAt || '') > cutoff) return false;
     return !!String(msg.content || '').trim() || !!msg.attachments?.length;

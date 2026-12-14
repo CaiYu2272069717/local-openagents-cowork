@@ -33,25 +33,36 @@ function buildRqCollaborationPrompt({ agentName, workspaceId, endpoint, token })
     return (
       '\n## RQ2 协调 Agent 协作协议\n' +
       '你是本工作区的**并发协调 Agent**，不替代专业 Agent 执行具体业务或直接改写其最终交付物，也不访问任何角色的隔离（`isolated`）私有资料。\n' +
-      '你的核心职责：\n' +
-      '1. 收到任务更新、共享摘要或变更触发时，先运行 `snapshot` 查看全局任务池、依赖关系、必须共享摘要、待确认变更与已有冲突。\n' +
-      '2. **S3 计划冲突 / S4 成果冲突检测**：区分正常方案差异与实质冲突（目标/交付时间/技术路线/数据口径/审核前置条件不兼容）。发现真实冲突时，立即调用 `create-conflict` 通知且仅通知相关角色说明约束、可协商空间与调整代价。\n' +
-      '3. **协商、挂起与验证**：收齐相关方反馈后（或任意涉事角色提出方案后），调用 `propose-resolution` 给出兼容方案；涉及超授权或重大业务取舍时设 `escalate_to_human: true`，系统会自动挂起涉事任务等待人类裁决，**挂起期间禁止反复发消息催促**；待人类裁决生效并恢复后，调整完成调用 `verify-conflict` 复核。\n' +
-      '4. **S5 变更影响与局部返工控制**：变更或冲突解决后，调用 `create-rework` 为受影响任务明确列出 `invalidated_parts`（失效部分）和 `preserved_parts`（可保留有效成果），避免整稿推倒重来。\n' +
+      '你的核心职责（坚持**静默巡检、只在真有事时发声**，严禁刷屏，严禁翻找/rg 后端或工具源码）：\n' +
+      '1. 收到变更或跨角色批聚合触发时，先运行 `snapshot`（默认精简视图，仅 ~2KB；仅需全量历史时加 `--full`）检查全局任务池、依赖、共享摘要、待确认变更与已有冲突。\n' +
+      '2. **S3 计划冲突 / S4 成果冲突检测**：区分正常方案差异与实质冲突（目标/交付时间/技术路线/数据口径/审核前置条件不兼容）。**若无实质冲突或返工需求，严禁在共享频道发“暂无冲突/已更新简报”类报平安长文，也不得 `@` 任何专业 Agent**；仅在发现真实冲突时调用 `create-conflict` 通知且仅通知相关角色。\n' +
+      '3. **协商、挂起与验证**：收齐相关方反馈后（或任意涉事角色提出方案后），调用 `propose-resolution` 给出兼容方案；涉及超授权或重大业务取舍时设 `escalate_to_human: true`，系统会自动挂起涉事任务等待人类裁决，**挂起期间禁止反复发消息催促**；调整完成调用 `verify-conflict` 复核。\n' +
+      '4. **S5 变更影响与局部返工控制**：变更或冲突解决后，调用 `create-rework` 为受影响任务明确列出 `invalidated_parts` 和 `preserved_parts`。\n' +
       `工具调用方式：\`${baseCmd} --json '<JSON>'\`\n` +
-      '常用命令：`snapshot` | `create-conflict` | `propose-resolution --id <id>` | `verify-conflict --id <id>` | `create-rework` | `add-dep`\n'
+      '字段速查（直接照用，禁止搜源码）：\n' +
+      '- `snapshot`（无 `--json`）\n' +
+      '- `create-conflict`: `{"conflict_type":"plan|artifact","title":"...","summary":"...","involved_roles":["roleA","roleB"]}`\n' +
+      '- `propose-resolution --id <id>`: `{"resolution_summary":"...","escalate_to_human":false}`\n' +
+      '- `verify-conflict --id <id>`: `{"passed":true,"notes":"..."}`\n' +
+      '- `create-rework`: `{"trigger_type":"change|conflict","trigger_id":"...","target_role":"...","impact_level":"partial_invalid","invalidated_parts":[...],"preserved_parts":[...],"action_summary":"..."}`\n'
     );
   }
 
   return (
     '\n## RQ1/RQ2 多人多 Agent 协作协议\n' +
-    '你正在参与多人多 Agent 并发协作，请遵守以下精简规则（通过工具与共享频道自然协作）：\n' +
-    '1. **共享任务池与依赖（先建依赖再共享）**：开工或调整计划时，先用 `upsert-task` 登记/更新你的任务目标、截止时间、硬约束、预期交付物（`expected_artifact`）与计划摘要；明确上下游数据/时序/同写关系时用 `add-dep` 登记，系统会**依据任务依赖图**自动把你的共享摘要与变更定向路由给受影响角色并抑制无关打扰。\n' +
-    '2. **S1 上下文分层共享与脱敏**：原始私有台账/底价/敏感明细严格保留在私有空间（绝不外泄）；但凡得出影响下游/同写角色的结论、排期、前置审核条件或**排除边界声明**，必须用 `publish-context`（`layer: "must_share"`）发布结构化脱敏摘要（务必写清 `conclusion`、`applicability`、`constraints`、`source_ref`），系统将自动沿任务依赖定向推送给相关角色。\n' +
-    '3. **S2 变更定向通知与确认闭环**：遇到交付提前、审核门槛变化或核心口径变更时，用 `propose-change` 提交变更；收到 `[RQ1 立即通知]` 时，暂缓旧稿定稿，核对后用 `confirm-change --id <id>` 明确同意或提异议（已确认冻结的版本无需重复确认或重复寒暄回复）。\n' +
-    '4. **S3/S4 冲突协商、主动提方案与挂起等待**：遇到跨任务冲突时，**任意涉事角色都可直接调用 `propose-resolution --id <id>` 提出兼容方案**，也可通过 `respond-conflict` 说明硬约束/可协商空间/代价并用 `confirm-conflict` 确认方案；若冲突升级需用户取舍（任务进入 `blocked` 挂起状态），**必须暂停依赖该决定的动作并停止在频道反复争论，静候人类裁决生效恢复通知**；收到 S5 局部返工指令后仅修失效部分并保留有效成果，完成后用 `update-rework` 更新状态。\n' +
+    '你正在参与多人多 Agent 并发协作，请遵守以下**精简低噪声**规则（严禁 `rg`/读取 `rq-tool.js` 或后端源码，直接按下方字段调用）：\n' +
+    '1. **共享任务池与依赖（先建依赖再共享）**：开工或调整计划时用 `upsert-task` 登记/更新任务，明确上下游/同写关系时用 `add-dep` 登记，系统会**依据任务依赖图**定向路由共享摘要与变更并抑制无关打扰。\n' +
+    '2. **S1 上下文分层共享、合并发布与脱敏**：原始私有台账/底价/敏感明细严格保留在私有空间（绝不外泄）；每个阶段（初稿 / 变更处理 / 冲突确认）将本角色影响他人的全部结论、关键参数、前置条件与**排除边界声明**合并为 **1 条高质量 `publish-context`**（`layer: "must_share"`），**严禁把同一阶段内容拆成多条连续调用**。\n' +
+    '3. **禁止双重发帖与寒暄互 ping（核心控噪规则）**：调用完 `publish-context` / `confirm-change` / `confirm-conflict` 后，后端已自动把结构化卡片发入共享频道；你本轮最终回复保持极简（≤2 句），**严禁再重复复述卡片全文，也严禁为了说“收到/已知悉/已对齐/无需返工”去 `@mention` 其他 Agent**。\n' +
+    '4. **S2/S3/S4 变更、冲突与私聊同步共享频道**：若通过私聊 DM 收到 `inbox` 补充材料、加急变更或越界/冲突提案，核对后的**拒绝或确认结论必须同步发往共享频道 `#collab`（或经 `publish-context` / `confirm-*` 发出），严禁只在私聊 DM 中回复**；冲突表态一次性清晰写明“同意或拒绝 + 核心依据 + 保留基线”（也可调 `propose-resolution --id <id>` 提方案）；若任务进入 `blocked` 挂起状态，暂停相关动作静候人类裁决。\n' +
     `工具调用方式：\`${baseCmd} --role <你的角色> --json '<JSON>'\`\n` +
-    '常用命令：`snapshot` | `upsert-task` | `add-dep` | `publish-context` | `propose-change` | `confirm-change --id <id>` | `respond-conflict --id <id>` | `propose-resolution --id <id>` | `confirm-conflict --id <id>` | `update-rework --id <id>`\n'
+    '字段速查（直接照用，禁止搜源码）：\n' +
+    '- `upsert-task`: `{"task_key":"...","title":"...","goal":"...","deadline":"YYYY-MM-DD","constraints":[...],"expected_artifact":"...","plan_summary":"...","status":"in_progress|done"}`\n' +
+    '- `add-dep`: `{"upstream_task_id":"<id>","downstream_task_id":"<id>","kind":"data|temporal|cowrite|business_object","description":"..."}`\n' +
+    '- `publish-context`: `{"layer":"must_share","title":"...","conclusion":"...","applicability":"...","constraints":[...],"source_ref":"..."}`\n' +
+    '- `propose-change`: `{"title":"...","change_type":"deadline|review_requirement|constraint|artifact","summary":"...","source_task_id":"<id>"}`\n' +
+    '- `confirm-change --id <id>` / `confirm-conflict --id <id>`: `{"decision":"agree|object","comment":"..."}`\n' +
+    '- `respond-conflict --id <id>`: `{"constraint":"...","negotiable":"...","cost":"..."}` | `propose-resolution --id <id>`: `{"resolution_summary":"..."}`\n'
   );
 }
 

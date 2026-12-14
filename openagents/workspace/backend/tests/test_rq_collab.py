@@ -331,12 +331,14 @@ def test_s1_dependency_driven_context_routing_and_auto_cowrite(client, db, monke
 def test_conflict_specialist_proposal_hold_on_escalation_human_resume_and_coord_dedup(client, db, monkeypatch):
     ws_id, headers = _setup_workspace(client, monkeypatch)
 
-    # Back-to-back task updates trigger coordinator ONLY ONCE within cooldown (anti-spam!).
+    # Back-to-back explicit task triggers wake coordinator ONLY ONCE within cooldown (anti-spam!).
     client.post("/v1/rq/tasks", headers=headers, json={
         "network": ws_id, "task_key": "pmo-t", "title": "架构", "owner_role": "pmo", "agent_name": "pmo-agent",
+        "notify_coordinator": True,
     })
     client.post("/v1/rq/tasks", headers=headers, json={
         "network": ws_id, "task_key": "fin-t", "title": "合规", "owner_role": "finance", "agent_name": "finance-agent",
+        "notify_coordinator": True,
     })
     coord_pings = [
         ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
@@ -387,4 +389,87 @@ def test_conflict_specialist_proposal_hold_on_escalation_human_resume_and_coord_
     by_role2 = {t["owner_role"]: t for t in snap_resumed["tasks"]}
     assert by_role2["pmo"]["status"] == "in_progress" and by_role2["pmo"]["hold_reason"] is None
     assert by_role2["finance"]["status"] == "in_progress" and by_role2["finance"]["hold_reason"] is None
+
+
+def test_anti_chatter_silent_defaults_context_dedup_and_selective_wake(client, db, monkeypatch):
+    ws_id, headers = _setup_workspace(client, monkeypatch)
+
+    # 1. Default upsert-task does NOT spam Coordinator.
+    client.post("/v1/rq/tasks", headers=headers, json={
+        "network": ws_id, "task_key": "t1", "title": "基线整理", "owner_role": "pmo", "agent_name": "pmo-agent",
+    })
+    client.post("/v1/rq/tasks", headers=headers, json={
+        "network": ws_id, "task_key": "t2", "title": "法务审校", "owner_role": "finance", "agent_name": "finance-agent",
+    })
+    coord_pings = [
+        ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
+        if ev.source == "system:rq-coordinator-trigger"
+    ]
+    assert len(coord_pings) == 0
+
+    # 2. Routine must_share context does NOT wake Coordinator, and duplicate publish deduplicates!
+    r1 = client.post("/v1/rq/contexts", headers=headers, json={
+        "network": ws_id, "layer": "must_share", "title": "常规口径对齐",
+        "owner_role": "pmo", "owner_agent": "pmo-agent",
+        "conclusion": "统一采用 v2.0 模板与标准章节编号", "applicability": "全稿汇编",
+    })
+    assert r1.json()["code"] == 0
+    assert r1.json()["data"].get("deduplicated") is not True
+    r1_dup = client.post("/v1/rq/contexts", headers=headers, json={
+        "network": ws_id, "layer": "must_share", "title": "常规口径对齐",
+        "owner_role": "pmo", "owner_agent": "pmo-agent",
+        "conclusion": "统一采用 v2.0 模板与标准章节编号", "applicability": "全稿汇编",
+    })
+    assert r1_dup.json()["data"]["deduplicated"] is True
+    assert r1_dup.json()["data"]["notified_agents"] == []
+
+    coord_pings_after_routine = [
+        ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
+        if ev.source == "system:rq-coordinator-trigger"
+    ]
+    assert len(coord_pings_after_routine) == 0
+
+    # 3. A second distinct role publishing must_share triggers ONE batched cross-role Coordinator check (S3/S4)!
+    r_role2 = client.post("/v1/rq/contexts", headers=headers, json={
+        "network": ws_id, "layer": "must_share", "title": "法务口径摘要",
+        "owner_role": "finance", "owner_agent": "finance-agent",
+        "conclusion": "须先完成抽样冻结包核验后再对外发布正式定稿",
+    })
+    assert r_role2.json()["code"] == 0
+    coord_pings_after_batch = [
+        ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
+        if ev.source == "system:rq-coordinator-trigger"
+    ]
+    assert len(coord_pings_after_batch) == 1
+    assert (coord_pings_after_batch[0].metadata_ or {}).get("rq_trigger_kind") == "context.cross_role_batch"
+
+    # 3b. Compact snapshot returns token-efficient digest without raw notifications list.
+    snap_compact = client.get(f"/v1/rq/snapshot?network={ws_id}&compact=true", headers=headers).json()["data"]
+    assert snap_compact["compact"] is True
+    assert "notifications" not in snap_compact
+    assert "notifications_summary" in snap_compact
+    assert snap_compact["contexts_total"] == 2
+
+    # 4. Intermediate confirm-conflict stays silent (__no_response__); final closure wakes 1 peer only!
+    cf_id = client.post("/v1/rq/conflicts", headers=headers, json={
+        "network": ws_id, "conflict_type": "plan", "title": "口径冲突",
+        "summary": "需要对齐", "involved_roles": ["pmo", "finance"],
+    }).json()["data"]["conflict"]["id"]
+    client.post(f"/v1/rq/conflicts/{cf_id}/propose", headers=headers, json={
+        "network": ws_id, "resolution_summary": "采用兼容口径",
+    })
+    client.post(f"/v1/rq/conflicts/{cf_id}/confirm", headers=headers, json={
+        "network": ws_id, "role": "pmo", "decision": "agree",
+    })
+    client.post(f"/v1/rq/conflicts/{cf_id}/confirm", headers=headers, json={
+        "network": ws_id, "role": "finance", "decision": "agree",
+    })
+    cf_syncs = [
+        ev for ev in db.query(EventRecord).filter(EventRecord.network_id == ws_id).all()
+        if (ev.metadata_ or {}).get("rq_sync_kind") == "RQ2 冲突确认同步"
+    ]
+    assert len(cf_syncs) == 2
+    by_src = {ev.source: (ev.metadata_ or {}).get("target_agents") for ev in cf_syncs}
+    assert by_src["openagents:pmo-agent"] == ["__no_response__"]
+    assert by_src["openagents:finance-agent"] == ["pmo-agent"]
 

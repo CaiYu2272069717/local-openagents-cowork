@@ -89,6 +89,7 @@ async function main() {
       method = 'GET';
       const q = new URLSearchParams({ network });
       if (role) q.set('viewer_role', role);
+      if (flags.full !== 'true') q.set('compact', 'true');
       url = `${endpoint}/v1/rq/snapshot?${q.toString()}`;
       break;
     }
@@ -168,7 +169,9 @@ async function main() {
     console.error(JSON.stringify({ ok: false, status: resp.status, response: parsed }, null, 2));
     process.exit(1);
   }
-  console.log(JSON.stringify(parsed.data !== undefined ? parsed.data : parsed, null, 2));
+  const payload = parsed.data !== undefined ? parsed.data : parsed;
+  const compactOut = cmd === 'snapshot' && flags.full !== 'true';
+  console.log(compactOut ? JSON.stringify(payload) : JSON.stringify(payload, null, 2));
 }
 
 main().catch((err) => {

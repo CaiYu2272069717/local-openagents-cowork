@@ -1756,6 +1756,16 @@ class BaseAdapter {
           } else {
             await this._handleMessage(current);
           }
+          // Commit delivered thread-history IDs only after the turn succeeds on an active resumed session.
+          if (current._pendingDeliveredHistoryIds?.length && typeof this._hasActiveResumedSession === 'function' && this._hasActiveResumedSession(channel)) {
+            if (!this._deliveredHistoryIdsByChannel) this._deliveredHistoryIdsByChannel = new Map();
+            let delivered = this._deliveredHistoryIdsByChannel.get(channel);
+            if (!delivered) {
+              delivered = new Set();
+              this._deliveredHistoryIdsByChannel.set(channel, delivered);
+            }
+            for (const id of current._pendingDeliveredHistoryIds) delivered.add(id);
+          }
         }
       } catch (e) {
         this._log(`Error ${first ? 'in channel worker' : 'processing queued message'} for ${channel}: ${e.message}`, 'error');
@@ -1871,8 +1881,12 @@ class BaseAdapter {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 100, {
         before: msg.messageId, timeout: 5000, throwOnError: true,
       });
-      const renderedIds = inputIds ? [] : null;
-      const block = buildThreadHistory(messages, channel, msg, renderedIds);
+      const renderedIds = inputIds ? [] : [];
+      const excludeIds = (typeof this._hasActiveResumedSession === 'function' && this._hasActiveResumedSession(channel))
+        ? (this._deliveredHistoryIdsByChannel?.get(channel) || null)
+        : null;
+      const block = buildThreadHistory(messages, channel, msg, renderedIds, excludeIds);
+      msg._pendingDeliveredHistoryIds = [...renderedIds, msg.messageId].filter(Boolean);
       if (!block) return;
       if (msg.originalContent === undefined) msg.originalContent = msg.content;
       msg.content = block + (msg.content || '');

@@ -370,6 +370,10 @@ class CodexAdapter extends BaseAdapter {
     return decodeConsoleOutput(buf, isWindows);
   }
 
+  _hasActiveResumedSession(channelName) {
+    return Boolean(channelName && this._channelThreads && this._channelThreads[channelName]);
+  }
+
   _buildSystemContext(channelName) {
     const base = buildOpenclawSystemPrompt({
       agentName: this.agentName,
@@ -506,8 +510,22 @@ class CodexAdapter extends BaseAdapter {
     if (this._directApiKey) env.OPENAI_API_KEY = this._directApiKey;
     if (this._directBaseUrl) env.OPENAI_BASE_URL = this._directBaseUrl;
 
-    const context = this._buildSystemContext(msgChannel);
-    const fullPrompt = `${context}\n\n---\n\nUser message:\n${content}${this._attachmentInstructions(attachments)}`;
+    const attachmentText = this._attachmentInstructions(attachments);
+    let cachedFullPrompt = null;
+    const promptForAttempt = (isResume) => {
+      if (isResume) {
+        return (
+          `[Resumed OpenAgents workspace session: agent=${this.agentName}, channel=${msgChannel}, mode=${this._mode}. ` +
+          'Workspace tools, shared file rules, and RQ1/RQ2 collaboration protocols from your first turn remain active.]\n\n' +
+          `User message:\n${content}${attachmentText}`
+        );
+      }
+      if (!cachedFullPrompt) {
+        const context = this._buildSystemContext(msgChannel);
+        cachedFullPrompt = `${context}\n\n---\n\nUser message:\n${content}${attachmentText}`;
+      }
+      return cachedFullPrompt;
+    };
 
     this._adoptImportedThread(msgChannel);
 
@@ -552,14 +570,15 @@ class CodexAdapter extends BaseAdapter {
       // turn reran fresh, which is why a CLI-mode agent never remembered
       // anything past its first message. Verified against codex-cli 0.154.0.
       const threadId = this._channelThreads[msgChannel];
-      if (threadId && attempt === 0) {
+      const isResume = Boolean(threadId && attempt === 0);
+      if (isResume) {
         cmd.push('resume', threadId);
       }
 
       this._log(`Spawning: codex ${cmd.slice(1).join(' ')}`);
 
       try {
-        const result = await this._spawnCodex(cmd, env, msgChannel, fullPrompt);
+        const result = await this._spawnCodex(cmd, env, msgChannel, promptForAttempt(isResume));
         if (result.stopped) return;
 
         if (result.responseText) {
@@ -621,6 +640,7 @@ class CodexAdapter extends BaseAdapter {
           // whole failing run waited out a second time.
           this._log(`Stale thread detected for ${msgChannel}, clearing and retrying`);
           delete this._channelThreads[msgChannel];
+          this._deliveredHistoryIdsByChannel?.delete(msgChannel);
           this._saveSessions();
           continue;
         } else if (fromAgent && !result.ranTools && CodexAdapter._finishedQuietly(result)) {
@@ -979,6 +999,7 @@ class CodexAdapter extends BaseAdapter {
   async _dropThread(msgChannel, { log, status }) {
     this._log(`Thread ${this._channelThreads[msgChannel]} for ${msgChannel} ${log}; starting a new one`);
     delete this._channelThreads[msgChannel];
+    this._deliveredHistoryIdsByChannel?.delete(msgChannel);
     this._saveSessions();
     try { await this.sendStatus(msgChannel, status); } catch {}
   }

@@ -46,7 +46,61 @@ DEFAULT_SENSITIVE_PATTERNS = (
 COMPOUND_WINDOW_SECONDS = 30
 
 # Cooldown window (seconds) to prevent spamming the coordinator with back-to-back triggers.
-COORDINATOR_COOLDOWN_SECONDS = 20
+COORDINATOR_COOLDOWN_SECONDS = 75
+
+
+def should_wake_coordinator_on_context(
+    db: Session,
+    workspace_id: str,
+    new_ctx: RqContext,
+) -> tuple[bool, str]:
+    """Principled S3/S4 Coordinator wake policy: batch cross-role contexts instead of firing on every single publish.
+
+    Wakes Coordinator once >=2 distinct specialist roles have published/updated `must_share`
+    contexts since Coordinator's last trigger or reply, ensuring implicit cross-role plan/artifact
+    conflicts are always inspected without waking Coordinator on every isolated single-role update.
+    """
+    if new_ctx.layer != "must_share":
+        return False, ""
+
+    coord = find_coordinator_agent(db, workspace_id)
+    if not coord:
+        return False, ""
+
+    # Find timestamp of Coordinator's last trigger or last actual reply in this workspace.
+    last_ev = db.execute(
+        select(EventRecord)
+        .where(
+            EventRecord.network_id == str(workspace_id),
+            EventRecord.source.in_(["system:rq-coordinator-trigger", f"openagents:{coord}"]),
+        )
+        .order_by(EventRecord.timestamp.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+    last_ms = int(last_ev.timestamp or 0) if last_ev is not None else 0
+
+    # Collect distinct roles with must_share contexts created/updated after Coordinator's last activity.
+    ctxs = db.execute(
+        select(RqContext).where(
+            RqContext.workspace_id == str(workspace_id),
+            RqContext.layer == "must_share",
+            RqContext.sensitivity_check == "passed",
+        )
+    ).scalars().all()
+
+    fresh_roles: set[str] = set()
+    for c in ctxs:
+        ts_dt = c.updated_at or c.created_at
+        ts_ms = int(ts_dt.timestamp() * 1000) if ts_dt is not None else 0
+        if c.id == new_ctx.id or ts_ms > last_ms:
+            if c.owner_role:
+                fresh_roles.add(c.owner_role)
+
+    if len(fresh_roles) >= 2:
+        role_list = "、".join(sorted(fresh_roles))
+        return True, f"跨角色批聚合巡检（{len(fresh_roles)} 个角色已更新共享摘要：{role_list}）"
+    return False, ""
 
 # Map RQ2 S5 impact level -> recommended rework strategy.
 IMPACT_TO_STRATEGY = {
@@ -672,8 +726,10 @@ def broadcast_confirmation_sync(
     comment: str = "",
     channel_name: Optional[str] = None,
     extra_metadata: Optional[dict[str, Any]] = None,
+    wake_peers: bool = False,
+    wake_single_peer: bool = False,
 ) -> Optional[str]:
-    """Emit a targeted cross-role confirmation receipt message ONLY to involved/direct peer agents."""
+    """Emit a targeted cross-role confirmation record in the shared channel without ping-pong storms."""
     tasks = db.execute(select(RqTask).where(RqTask.workspace_id == workspace_id)).scalars().all()
     role_to_agent = {t.owner_role: t.agent_name for t in tasks if t.owner_role and t.agent_name}
 
@@ -696,21 +752,38 @@ def broadcast_confirmation_sync(
         source = f"role:{sender_role}"
 
     decision_cn = "同意" if decision == "agree" else "提出异议"
-    mentions = " ".join(f"@{a}" for a in peer_agents)
     detail = f"\n意见说明：{comment}" if comment else ""
-    content = (
-        f"{mentions} [{tag} | {sender_role} 已{decision_cn}]\n"
-        f"事项：{title}{detail}\n"
-        "（跨角色确认同步回执：如无新增异议，请按已确认口径推进，无需重复寒暄回复。）"
-    )
+
+    if wake_peers:
+        targets = list(peer_agents)
+        mentions = " ".join(f"@{a}" for a in targets)
+        header = f"{mentions} [{tag} | {sender_role} 已{decision_cn}]"
+        footer = "（请相关方据此协商处理。）"
+    elif wake_single_peer:
+        targets = [peer_agents[0]]
+        header = f"@{targets[0]} [{tag} | {sender_role} 已{decision_cn}·全员闭环]"
+        footer = "（所有相关方已确认闭环，请静默核对最终交付物，无需再 @ 其他角色。）"
+    else:
+        # Silent cross-role record in #collab: peers observe it in RECENT THREAD MESSAGES on their next turn
+        # without being woken up solely to send "收到/已知悉" chatter.
+        targets = ["__no_response__"]
+        header = f"[{tag} | {sender_role} 已{decision_cn}]"
+        footer = "（静默确认留痕，无需回复寒暄。）"
+
+    content = f"{header}\n事项：{title}{detail}\n{footer}"
     return push_channel_event(
         db,
         workspace_id,
         source=source,
         content=content,
-        target_agents=peer_agents,
+        target_agents=targets,
         channel_name=channel_name,
-        extra_metadata={"rq_sync_kind": tag, "rq_decision": decision, **(extra_metadata or {})},
+        extra_metadata={
+            "rq_sync_kind": tag,
+            "rq_decision": decision,
+            "rq_peer_agents": peer_agents,
+            **(extra_metadata or {}),
+        },
     )
 
 

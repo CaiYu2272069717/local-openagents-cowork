@@ -203,7 +203,7 @@ class TaskUpsertReq(BaseModel):
     plan_summary: str = ""
     status: str = "in_progress"
     expected_version: Optional[int] = None
-    notify_coordinator: bool = True
+    notify_coordinator: bool = False
 
 
 class DependencyCreateReq(BaseModel):
@@ -229,6 +229,7 @@ class ContextPublishReq(BaseModel):
     raw_content: Optional[str] = None
     sensitive_markers: list[str] = Field(default_factory=list)
     notify_peers: bool = True
+    notify_coordinator: bool = False
 
 
 class ChangeProposeReq(BaseModel):
@@ -329,10 +330,16 @@ class ReworkUpdateReq(BaseModel):
 # Endpoints
 # ---------------------------------------------------------------------------
 
+def _trim(val: Optional[str], limit: int) -> str:
+    s = (val or "").strip()
+    return s if len(s) <= limit else s[:limit] + "…"
+
+
 @router.get("/snapshot")
 def get_rq_snapshot(
     network: str = Query(...),
     viewer_role: Optional[str] = Query(None, description="Caller role for S1 isolated-layer filtering"),
+    compact: bool = Query(False, description="Return token-efficient digest for Agent CLI tool calls"),
     x_workspace_token: Optional[str] = Header(None),
     authorization: Optional[str] = Header(None),
     db: Session = Depends(get_db),
@@ -345,13 +352,82 @@ def get_rq_snapshot(
 
     tasks = db.execute(select(RqTask).where(RqTask.workspace_id == ws_id).order_by(RqTask.created_at.asc())).scalars().all()
     deps = db.execute(select(RqDependency).where(RqDependency.workspace_id == ws_id).order_by(RqDependency.created_at.asc())).scalars().all()
-    all_contexts = db.execute(select(RqContext).where(RqContext.workspace_id == ws_id).order_by(RqContext.created_at.desc())).scalars().all()
+    all_contexts = db.execute(select(RqContext).where(RqContext.workspace_id == ws_id).order_by(RqContext.updated_at.desc(), RqContext.created_at.desc())).scalars().all()
     visible_contexts = [eng.serialize_context(c, viewer_role) for c in all_contexts if eng.is_context_visible(c, viewer_role)]
     changes = db.execute(select(RqChange).where(RqChange.workspace_id == ws_id).order_by(RqChange.created_at.desc())).scalars().all()
     baselines = db.execute(select(RqBaselineVersion).where(RqBaselineVersion.workspace_id == ws_id).order_by(RqBaselineVersion.version_no.desc())).scalars().all()
     notifs = db.execute(select(RqNotification).where(RqNotification.workspace_id == ws_id).order_by(RqNotification.created_at.desc())).scalars().all()
     conflicts = db.execute(select(RqConflict).where(RqConflict.workspace_id == ws_id).order_by(RqConflict.created_at.desc())).scalars().all()
     reworks = db.execute(select(RqReworkPlan).where(RqReworkPlan.workspace_id == ws_id).order_by(RqReworkPlan.created_at.desc())).scalars().all()
+
+    if compact:
+        active_changes = [_ser_change(c) for c in changes if c.status not in ("confirmed", "rejected")]
+        confirmed_changes = [c for c in changes if c.status == "confirmed"]
+        active_conflicts = [_ser_conflict(c) for c in conflicts if c.status != "resolved"]
+        resolved_conflicts = [c for c in conflicts if c.status == "resolved"]
+        active_reworks = [_ser_rework(r) for r in reworks if r.status != "verified"]
+        verified_reworks = [r for r in reworks if r.status == "verified"]
+        return success_response({
+            "workspace_id": ws_id,
+            "viewer_role": viewer_role,
+            "compact": True,
+            "current_baseline_version": baselines[0].version_no if baselines else 0,
+            "tasks": [
+                {
+                    "id": t.id,
+                    "task_key": t.task_key,
+                    "title": t.title,
+                    "owner_role": t.owner_role,
+                    "status": t.status,
+                    "deadline": t.deadline,
+                    "expected_artifact": t.expected_artifact,
+                    "hold_reason": t.hold_reason,
+                    "version": t.version,
+                    "plan_summary": _trim(t.plan_summary or t.goal, 160),
+                }
+                for t in tasks
+            ],
+            "dependencies": [
+                {
+                    "id": d.id,
+                    "upstream_task_id": d.upstream_task_id,
+                    "downstream_task_id": d.downstream_task_id,
+                    "kind": d.kind,
+                }
+                for d in deps
+            ],
+            "contexts_total": len(visible_contexts),
+            "contexts": [
+                {
+                    "id": c["id"],
+                    "layer": c["layer"],
+                    "title": c["title"],
+                    "owner_role": c["owner_role"],
+                    "version": c.get("version", 1),
+                    "conclusion": _trim(c.get("conclusion"), 220),
+                    "constraints": c.get("constraints") or [],
+                    "source_ref": c.get("source_ref"),
+                }
+                for c in visible_contexts[:12]
+            ],
+            "active_changes": active_changes,
+            "confirmed_changes_count": len(confirmed_changes),
+            "active_conflicts": active_conflicts,
+            "resolved_conflicts_count": len(resolved_conflicts),
+            "active_reworks": active_reworks,
+            "verified_reworks_count": len(verified_reworks),
+            "latest_baselines": [
+                {"version_no": b.version_no, "title": b.title, "confirmed_by": b.confirmed_by or []}
+                for b in baselines[:2]
+            ],
+            "notifications_summary": {
+                "total": len(notifs),
+                "direct": sum(1 for n in notifs if n.impact_level == "direct"),
+                "indirect": sum(1 for n in notifs if n.impact_level == "indirect"),
+                "suppressed": sum(1 for n in notifs if n.impact_level == "unaffected"),
+                "unacknowledged": sum(1 for n in notifs if n.acknowledged_at is None and n.impact_level != "unaffected"),
+            },
+        })
 
     return success_response({
         "workspace_id": ws_id,
@@ -443,12 +519,13 @@ def upsert_rq_task(
 
     db.flush()
     inferred_deps = eng.auto_infer_cowrite_dependencies(db, ws_id, task)
-    if body.notify_coordinator:
+    if body.notify_coordinator or task.status == "blocked":
         eng.ping_coordinator(
             db,
             ws_id,
             trigger_kind=f"task.{action}",
-            summary=f"角色 {task.owner_role} {action} 任务「{task.title}」(v{task.version}, 截止={task.deadline or '未定'})：{task.plan_summary or task.goal}",
+            summary=f"角色 {task.owner_role} {action} 任务「{task.title}」(v{task.version}, 状态={task.status}, 截止={task.deadline or '未定'})：{task.plan_summary or task.goal}",
+            force=(task.status == "blocked"),
         )
     db.commit()
     db.refresh(task)
@@ -537,24 +614,66 @@ def publish_rq_context(
             sensitivity_check = "blocked"
             sensitivity_notes = reason
 
-    ctx = RqContext(
-        workspace_id=ws_id,
-        layer=body.layer,
-        title=body.title,
-        owner_role=body.owner_role,
-        owner_agent=body.owner_agent,
-        allowed_roles=allowed_roles,
-        conclusion=body.conclusion,
-        applicability=body.applicability,
-        constraints=list(body.constraints),
-        source_ref=body.source_ref,
-        raw_content=body.raw_content if body.layer == "isolated" else None,
-        sensitive_markers=list(body.sensitive_markers) if body.layer == "isolated" else [],
-        sensitivity_check=sensitivity_check,
-        sensitivity_notes=sensitivity_notes,
-        version=1,
-    )
-    db.add(ctx)
+    # Deduplicate or update in-place when the same role re-publishes the same (layer, title).
+    existing_ctx = db.execute(
+        select(RqContext)
+        .where(
+            RqContext.workspace_id == ws_id,
+            RqContext.owner_role == body.owner_role,
+            RqContext.layer == body.layer,
+            RqContext.title == body.title,
+        )
+        .order_by(RqContext.updated_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+    if existing_ctx is not None and sensitivity_check == "passed":
+        same_payload = (
+            (existing_ctx.conclusion or "").strip() == (body.conclusion or "").strip()
+            and (existing_ctx.applicability or "").strip() == (body.applicability or "").strip()
+            and list(existing_ctx.constraints or []) == list(body.constraints or [])
+            and (existing_ctx.source_ref or "") == (body.source_ref or "")
+        )
+        if same_payload:
+            return success_response({
+                "context": eng.serialize_context(existing_ctx, body.owner_role),
+                "notified_agents": [],
+                "routing": {"routed_by": "deduplicated", "direct_roles": [], "indirect_roles": [], "unaffected_roles": []},
+                "deduplicated": True,
+            })
+        existing_ctx.owner_agent = body.owner_agent or existing_ctx.owner_agent
+        existing_ctx.allowed_roles = allowed_roles
+        existing_ctx.conclusion = body.conclusion
+        existing_ctx.applicability = body.applicability
+        existing_ctx.constraints = list(body.constraints)
+        existing_ctx.source_ref = body.source_ref
+        if body.layer == "isolated":
+            existing_ctx.raw_content = body.raw_content
+            existing_ctx.sensitive_markers = list(body.sensitive_markers)
+        existing_ctx.sensitivity_check = sensitivity_check
+        existing_ctx.sensitivity_notes = sensitivity_notes
+        existing_ctx.version = int(existing_ctx.version or 1) + 1
+        existing_ctx.updated_at = _now()
+        ctx = existing_ctx
+    else:
+        ctx = RqContext(
+            workspace_id=ws_id,
+            layer=body.layer,
+            title=body.title,
+            owner_role=body.owner_role,
+            owner_agent=body.owner_agent,
+            allowed_roles=allowed_roles,
+            conclusion=body.conclusion,
+            applicability=body.applicability,
+            constraints=list(body.constraints),
+            source_ref=body.source_ref,
+            raw_content=body.raw_content if body.layer == "isolated" else None,
+            sensitive_markers=list(body.sensitive_markers) if body.layer == "isolated" else [],
+            sensitivity_check=sensitivity_check,
+            sensitivity_notes=sensitivity_notes,
+            version=1,
+        )
+        db.add(ctx)
     db.flush()
 
     notified_agents: list[str] = []
@@ -610,12 +729,17 @@ def publish_rq_context(
                     content=body.conclusion if level != "unaffected" else f"与角色 {body.owner_role} 无任务依赖，已抑制推送。",
                     channel_event_id=ev_id if level == "direct" else None,
                 ))
-        eng.ping_coordinator(
-            db,
-            ws_id,
-            trigger_kind="context.must_share",
-            summary=f"角色 {body.owner_role} 发布了必须共享摘要「{body.title}」（路由：{routing_info['routed_by']}，直推：{', '.join(routing_info['direct_roles']) or '无'}）：{body.conclusion}",
-        )
+        # Principled S3/S4 trigger: wake Coordinator when explicitly requested OR once >=2 distinct roles
+        # have published new shared contexts since Coordinator's last inspection (batched cross-role check).
+        should_wake, wake_reason = (True, f"显式触发：{body.title}") if body.notify_coordinator else eng.should_wake_coordinator_on_context(db, ws_id, ctx)
+        if should_wake:
+            eng.ping_coordinator(
+                db,
+                ws_id,
+                trigger_kind="context.cross_role_batch",
+                summary=f"{wake_reason}；最新摘要来自 {body.owner_role}「{body.title}」：{body.conclusion[:160]}",
+                force=bool(body.notify_coordinator),
+            )
 
     db.commit()
     db.refresh(ctx)
@@ -742,6 +866,7 @@ def propose_rq_change(
         trigger_kind="change.proposed",
         summary=f"变更「{change.title}」已提出（强受影响：{', '.join(change.affected_map.get('direct', []))}；弱受影响：{', '.join(change.affected_map.get('indirect', []))}；已抑制无关：{', '.join(change.affected_map.get('unaffected', []))}）",
         channel_name=body.channel_name,
+        force=True,
     )
     db.commit()
     db.refresh(change)
@@ -829,11 +954,13 @@ def confirm_rq_change(
             ws_id,
             trigger_kind="change.objected",
             summary=f"角色 {body.role} 对变更「{change.title}」提出异议：{body.comment}",
+            force=True,
         )
     else:
         frozen_bv = eng.try_freeze_baseline_version(db, ws_id, change)
 
-    # Emit targeted cross-role sync ONLY if not already broadcast by baseline freeze (prevents double spam!).
+    # Emit cross-role sync record ONLY if not already broadcast by baseline freeze.
+    # Routine "agree" confirmations are logged silently (no wakeup) to eliminate ACK ping-pong!
     if frozen_bv is None:
         peer_roles = list(dict.fromkeys([
             *(change.required_confirmers or []),
@@ -850,6 +977,7 @@ def confirm_rq_change(
             decision=body.decision,
             comment=body.comment,
             extra_metadata={"rq_change_id": change.id},
+            wake_peers=(body.decision == "object"),
         )
 
     db.commit()
@@ -1149,7 +1277,8 @@ def confirm_rq_conflict(
         conflict.status = "resolved"
         conflict.resolved_at = _now()
 
-    # Only broadcast cross-role sync when NOT escalated (escalated tasks are held!) and NOT already broadcast by resume.
+    # Only emit cross-role sync when NOT escalated (escalated tasks are held!) and NOT already broadcast by resume.
+    # Intermediate confirmations stay silent (__no_response__); final closure wakes 1 peer to guarantee turn_input receipt without ping-pong.
     if not just_escalated and not resumed_from_hold:
         eng.broadcast_confirmation_sync(
             db,
@@ -1162,6 +1291,8 @@ def confirm_rq_conflict(
             decision=body.decision,
             comment=body.comment or (conflict.resolution_summary or ""),
             extra_metadata={"rq_conflict_id": conflict.id},
+            wake_peers=False,
+            wake_single_peer=(conflict.status == "resolved"),
         )
 
     db.commit()
